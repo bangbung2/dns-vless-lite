@@ -25,5 +25,5 @@ Add/edit an account from Profil. To avoid typing, use the optional import sectio
 
 Not tested on a physical device/emulator. No claim of new cellular-resolver compatibility or speed improvements.
 
-## GitHub publication status at preparation
-The public repository was cloned successfully. Source changes were committed locally, but the push attempt failed because no GitHub authentication was available in this session. No public release URL is asserted for 0.1.8. The source zip and patch are provided independently of GitHub publication. Repository visibility is not changed.
+## GitHub publication
+Source is maintained in the public `bangbung2/dns-vless-lite` repository. APKs, source archives, and checksums are distributed through GitHub Releases. Version tags point to the corresponding Android version; signing credentials and user accounts are never part of the repository.
