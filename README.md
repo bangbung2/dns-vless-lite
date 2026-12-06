@@ -2,9 +2,10 @@
 
 Aplikasi VPN Android native Java ringan untuk akun DNSTT/VLESS. Tanpa WebView, iklan, analitik, atau akun bawaan.
 
-**Versi kode Android: 0.1.8 — UI baru, hingga 30 profil terenkripsi, editor akun per kolom.**
+**Versi kode Android: 0.1.9 — log berwarna kontras, multi-profil terenkripsi, editor akun per kolom.**
 
 APK tersedia di halaman Releases:
+- [v0.1.9 — log dan diagnostik berwarna](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.9)
 - [v0.1.8 — editor akun per kolom](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.8)
 - [v0.1.7 — UI dan multi-profil](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.7)
 

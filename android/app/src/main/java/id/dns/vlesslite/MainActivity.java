@@ -17,8 +17,9 @@ import android.widget.*;
 import java.util.UUID;
 
 public final class MainActivity extends Activity {
+ private static final int BLUE=0xff8fc7ff,RED=0xffff9aab;
  private static final int BG=0xff0b1220,CARD=0xff141f30,EDGE=0xff263449,TEXT=0xffedf3fa,MUTED=0xff9babbe,MINT=0xff73efd0,AMBER=0xffffcb87;
- private ProfileStore store; private int tab=0; private LinearLayout shell,body,nav; private TextView liveStatus,detail,badge; private Button toggle; private EditText resolver,resolverPort; private Spinner qtype,mode; private CheckBox fast; private boolean loaded;
+ private ProfileStore store; private int tab=0; private LinearLayout shell,body,nav; private TextView liveStatus,detail,badge,pathDetails,trafficDetails,sessionNotice; private Button toggle; private EditText resolver,resolverPort; private Spinner qtype,mode; private CheckBox fast; private boolean loaded;
  private final Handler handler=new Handler(Looper.getMainLooper());
  private final Runnable tick=new Runnable(){public void run(){updateStatus();handler.postDelayed(this,1000);}};
  @Override public void onCreate(Bundle state){super.onCreate(state);
@@ -32,11 +33,11 @@ public final class MainActivity extends Activity {
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},9);
  }
  private void render(){
-  shell.removeAllViews();liveStatus=null;detail=null;badge=null;toggle=null;resolver=null;resolverPort=null;qtype=null;mode=null;fast=null;
+  shell.removeAllViews();liveStatus=null;detail=null;badge=null;pathDetails=null;trafficDetails=null;sessionNotice=null;toggle=null;resolver=null;resolverPort=null;qtype=null;mode=null;fast=null;
   LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(20),dp(15),dp(20),dp(10));
   ImageView logo=new ImageView(this);logo.setImageResource(id.dns.vlesslite.R.drawable.ic_dns);header.addView(logo,new LinearLayout.LayoutParams(dp(46),dp(46)));
   LinearLayout brand=column();brand.setPadding(dp(12),0,0,0);brand.addView(text("DNS VLESS",20,TEXT,true));brand.addView(text("LITE  /  UDP TUNNEL",10,MINT,true));header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-  TextView version=text("0.1.8",12,MUTED,false);header.addView(version);shell.addView(header);
+  TextView version=text("0.1.9",12,MUTED,false);header.addView(version);shell.addView(header);
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);body=column();body.setPadding(dp(20),dp(10),dp(20),dp(24));scroll.addView(body);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   if(tab==0)home();else if(tab==1)profiles();else logs();
   nav=new LinearLayout(this);nav.setPadding(dp(12),dp(8),dp(12),dp(10));nav.setBackgroundColor(CARD);
@@ -71,12 +72,27 @@ public final class MainActivity extends Activity {
   for(ProfileStore.Entry e:store.entries){LinearLayout c=card();boolean chosen=e.id.equals(store.selected);c.addView(text(chosen?"● DIPILIH":"PROFIL TERSIMPAN",10,chosen?MINT:MUTED,true));c.addView(text(e.name,20,TEXT,true));c.addView(text(e.settings.profile.domain,13,MUTED,false));c.addView(text(e.settings.qtype+"  ·  Mode "+e.settings.smux+"  ·  UDP",12,MINT,false));LinearLayout row=new LinearLayout(this);row.addView(button(chosen?"Dipilih":"Gunakan",chosen,()->choose(e)),weight());row.addView(button("Edit",false,()->edit(e)),weight());row.addView(button("Hapus",false,()->remove(e)),weight());c.addView(row,wide());}
  }
  private void logs(){
-  section("Log & diagnostik","Status koneksi saat ini · diperbarui otomatis");
-  LinearLayout c=card();liveStatus=text("",16,MINT,true);c.addView(liveStatus,wide());c.addView(text("Ringkasan ini tidak menampilkan UUID atau tautan akun.",12,MUTED,false));c.addView(button("Salin diagnostik",true,()->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(ClipData.newPlainText("Diagnostik VPN","DNS VLESS Lite 0.1.8\n"+TunnelService.status+"\n"+TunnelService.diagnosticText()));toast("Diagnostik disalin");}),wide());
-  LinearLayout data=card();data.addView(text("DETAIL TEKNIS",10,MINT,true));detail=text("",12,TEXT,false);detail.setTypeface(android.graphics.Typeface.MONOSPACE);detail.setTextIsSelectable(true);detail.setLineSpacing(dp(4),1);data.addView(detail,wide());
-  body.addView(text("Log menampilkan diagnostik sesi terakhir, bukan riwayat koneksi permanen. Data ini membantu pemeriksaan; tidak menjamin jaringan berhasil.",12,MUTED,false));
+  section("Log & diagnostik","Warna + label status, diperbarui otomatis");
+  LinearLayout summary=card();summary.addView(text("STATUS VPN",10,BLUE,true));liveStatus=text("",16,TEXT,true);summary.addView(liveStatus,wide());sessionNotice=text("",12,MUTED,false);summary.addView(sessionNotice,wide());
+  summary.addView(button("Salin semua diagnostik",true,()->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(ClipData.newPlainText("Diagnostik VPN","DNS VLESS Lite 0.1.9\n"+TunnelService.status+"\n"+TunnelService.diagnosticText()));toast("Diagnostik disalin tanpa UUID atau tautan akun");}),wide());
+  LinearLayout legend=card();legend.addView(text("ARTI WARNA",10,MUTED,true));legend.addView(text("● OK — pemeriksaan berhasil",13,MINT,false),wide());legend.addView(text("● TUNGGU / PERINGATAN — proses atau perlu diperiksa",13,AMBER,false),wide());legend.addView(text("● GAGAL — pemeriksaan atau koneksi gagal",13,RED,false),wide());legend.addView(text("● INFO — konfigurasi dan statistik",13,BLUE,false),wide());
+  LinearLayout path=card();path.addView(text("PEMERIKSAAN JALUR",11,BLUE,true));pathDetails=diagnosticView();path.addView(pathDetails,wide());
+  LinearLayout traffic=card();traffic.addView(text("TRAFIK TUNNEL",11,BLUE,true));trafficDetails=diagnosticView();traffic.addView(trafficDetails,wide());
+  LinearLayout technical=card();technical.addView(text("DETAIL TEKNIS",11,BLUE,true));technical.addView(text("Angka gagal/timeout/drop > 0 ditandai sebagai peringatan historis, bukan berarti VPN sedang mati.",12,MUTED,false),wide());detail=diagnosticView();detail.setVisibility(View.GONE);technical.addView(button("Tampilkan / sembunyikan detail",false,()->detail.setVisibility(detail.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE)),wide());technical.addView(detail,wide());
+  body.addView(text("Warna membantu membaca hasil tes, bukan jaminan semua situs berjalan. Ini diagnostik sesi terakhir, bukan riwayat permanen. Salinan teks tetap menyertakan detail lengkap.",12,MUTED,false));
  }
- private void updateStatus(){boolean on=TunnelService.active,working=TunnelService.busy;if(liveStatus!=null){String s=TunnelService.status; if(!on&&!working&&"Terputus".equals(s)&&tab==0)s="Siap terhubung";if(!s.contentEquals(liveStatus.getText()))liveStatus.setText(s);}if(detail!=null){String d=TunnelService.diagnosticText();if(!d.contentEquals(detail.getText()))detail.setText(d);}if(badge!=null){badge.setText(working?"MEMPROSES":on?"VPN AKTIF":"TERPUTUS");badge.setTextColor(on?MINT:working?AMBER:MUTED);}if(toggle!=null){toggle.setText(on||working?"PUTUSKAN":"SAMBUNG");toggle.setBackground(shape(on||working?AMBER:MINT,80));}}
+ private TextView diagnosticView(){TextView t=text("",13,TEXT,false);t.setTextIsSelectable(true);t.setLineSpacing(dp(5),1);return t;}
+ private int toneColor(int tone){return tone==DiagnosticTone.OK?MINT:tone==DiagnosticTone.ERROR?RED:tone==DiagnosticTone.WAIT||tone==DiagnosticTone.WARN?AMBER:tone==DiagnosticTone.IDLE?MUTED:BLUE;}
+ private void paintDiagnostics(TextView target,String value){
+  if(target==null||value.equals(target.getTag()))return;target.setTag(value);
+  android.text.SpannableStringBuilder out=new android.text.SpannableStringBuilder();
+  for(String line:value.split("\n")){
+   if(line.trim().isEmpty())continue;if(out.length()>0)out.append("\n\n");int tone=DiagnosticTone.line(line);int start=out.length();out.append("["+DiagnosticTone.LABELS[tone]+"]  ");int end=out.length();out.setSpan(new android.text.style.ForegroundColorSpan(toneColor(tone)),start,end,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);out.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),start,end,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+   start=out.length();out.append(line);out.setSpan(new android.text.style.ForegroundColorSpan(tone==DiagnosticTone.INFO?TEXT:toneColor(tone)),start,out.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+  }
+  target.setText(out);
+ }
+ private void updateStatus(){boolean on=TunnelService.active,working=TunnelService.busy;if(liveStatus!=null){String s=TunnelService.status; if(!on&&!working&&"Terputus".equals(s)&&tab==0)s="Siap terhubung";if(!s.contentEquals(liveStatus.getText()))liveStatus.setText(s);}if(tab==2){String d=TunnelService.diagnosticText();paintDiagnostics(pathDetails,DiagnosticTone.group(d,0));paintDiagnostics(trafficDetails,DiagnosticTone.group(d,1));paintDiagnostics(detail,DiagnosticTone.group(d,2));if(liveStatus!=null)liveStatus.setTextColor(toneColor(DiagnosticTone.status(TunnelService.status,on,working)));if(sessionNotice!=null){sessionNotice.setText(on||working?"Sesi berjalan · hasil tes dapat berubah":"Sesi tidak aktif · detail di bawah adalah hasil sesi terakhir, jika ada");sessionNotice.setTextColor(on||working?MUTED:AMBER);}}if(badge!=null){badge.setText(working?"MEMPROSES":on?"VPN AKTIF":"TERPUTUS");badge.setTextColor(on?MINT:working?AMBER:MUTED);}if(toggle!=null){toggle.setText(on||working?"PUTUSKAN":"SAMBUNG");toggle.setBackground(shape(on||working?AMBER:MINT,80));}}
  private boolean saveHome(){if(resolver==null)return true;ProfileStore.Entry e=store.current();if(e==null)return true;Settings previous=e.settings;try{String dns=AccountFields.host(resolver.getText().toString(),"dns")+":"+AccountFields.port(resolverPort.getText().toString(),"dnsPort");Settings value=new Settings(e.settings.uri,qtype.getSelectedItem().toString(),dns,mode.getSelectedItemPosition()==1?1:2,fast.isChecked());e.settings=value;store.save(this);return true;}catch(AccountFields.Invalid ex){e.settings=previous;EditText target=ex.field.equals("dnsPort")?resolverPort:resolver;target.setError(ex.getMessage());target.requestFocus();return false;}catch(Exception ex){e.settings=previous;toast("Pengaturan belum tersimpan. Periksa akun dan penyimpanan.");return false;}}
  private boolean editable(){if(!loaded){toast("Penyimpanan belum terbuka; data tidak akan ditimpa");return false;}if(TunnelService.active||TunnelService.busy){toast("Putuskan VPN sebelum mengganti profil");return false;}return true;}
  private void navigate(int index){if(!saveHome())return;tab=index;render();}
