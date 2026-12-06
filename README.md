@@ -2,9 +2,10 @@
 
 Aplikasi VPN Android native Java ringan untuk akun DNSTT/VLESS. Tanpa WebView, iklan, analitik, atau akun bawaan.
 
-**Versi kode Android: 0.1.12 — keepalive berkala dan ping HTTPS melalui VPN.**
+**Versi kode Android: 0.1.13 — ping seperlunya (tanpa memakan kecepatan) dan cek DNS resolver.**
 
 APK tersedia di halaman Releases:
+- [v0.1.13 — ping seperlunya & cek DNS](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.13)
 - [v0.1.12 — keepalive & ping HTTPS](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.12)
 - [v0.1.11 — pilih APK v7a / v8a / Universal](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.11)
 - [v0.1.10 — ukuran data otomatis](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.10)
@@ -36,11 +37,15 @@ Screenshot biasa **diizinkan**. UUID disamarkan di editor secara bawaan; hindari
 
 Update ini mempertahankan UDP dan mesin koneksi sebelumnya; tidak menjanjikan perbaikan resolver operator atau peningkatan throughput.
 
-## Keepalive & ping HTTPS
+## Keepalive & ping HTTPS (seperlunya)
 
-Selama VPN aktif, aplikasi mengirim tes HTTPS pertama setelah sekitar 5 detik, lalu menunggu 30 detik setelah tiap tes selesai sebelum mengulang. Latensi mencakup DNS/TLS/HTTP, bukan ping ICMP. HTTPS dibawa di dalam tunnel; transport luar tetap DNS UDP. Hasil dan jumlah gagal tampil di Beranda/Log. Satu kegagalan tidak memutus VPN otomatis.
+Ping HTTPS **hanya berjalan saat tidak ada lalu lintas data**. Jika byte masuk (RX) masih berubah — unduhan, streaming, browsing — tes dilewati agar kecepatan tidak turun sekitar 1–3 Mbps. Setelah trafik berhenti sekitar 10 detik (idle atau koneksi putus), cek dijalankan kembali, lalu mengulang sekitar 30 detik selama tetap tanpa trafik. Latensi mencakup DNS/TLS/HTTP, bukan ping ICMP. HTTPS dibawa di dalam tunnel; transport luar tetap DNS UDP. Hasil dan jumlah gagal tampil di Beranda/Log. Satu kegagalan tidak memutus VPN otomatis.
 
-Layanan foreground dan partial CPU wake lock membantu sesi aktif saat layar mati. Keduanya bukan jaminan aplikasi tidak bisa dihentikan Android/Xiaomi. Fitur memakai data dan baterai tambahan. Buka **Atur baterai → Tanpa batasan** dan izinkan autostart bila tersedia. Putuskan/force stop tetap dihormati. Tidak ada auto-reconnect atau auto-start saat boot. Lihat [catatan rilis](RELEASE-v0.1.12.md) untuk detail dan batas pengujian.
+Layanan foreground dan partial CPU wake lock membantu sesi aktif saat layar mati. Keduanya bukan jaminan aplikasi tidak bisa dihentikan Android/Xiaomi. Buka **Atur baterai → Tanpa batasan** dan izinkan autostart bila tersedia. Putuskan/force stop tetap dihormati. Tidak ada auto-reconnect atau auto-start saat boot. Lihat [catatan rilis](RELEASE-v0.1.13.md) untuk detail dan batas pengujian.
+
+## Cek DNS resolver
+
+Tombol **Cek DNS resolver (TXT google.com)** di Beranda mengirim satu query TXT ke resolver dan port yang sedang dipilih (timeout 3 detik, satu kali coba — sama dengan `dig @resolver google.com TXT +time=3 +tries=1`). Hasilnya: latensi dan isi TXT bila aktif, status NODATA bila resolver menjawab tanpa TXT, atau penyebab gagal (resolver mati, port 53 diblokir, jaringan lambat). Saat VPN aktif, cek keluar langsung ke resolver (di luar tunnel) agar hasilnya mencerminkan jalur jaringan asli. Cek ini tidak mengubah pengaturan dan tidak memutus VPN.
 
 ## Fitur dan batas
 
