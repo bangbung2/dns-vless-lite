@@ -1,0 +1,62 @@
+package id.dns.vlesslite;
+import android.app.*;
+import android.content.*;
+import android.content.pm.ServiceInfo;
+import android.net.*;
+import android.os.*;
+import hev.htproxy.TProxyService;
+import org.json.JSONObject;
+import java.io.*;
+import java.lang.Process;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.concurrent.*;
+
+public final class TunnelService extends VpnService {
+ public static volatile String status="Terputus",diagnostics="Belum ada trafik";
+ public static volatile boolean busy,active;
+ private final ExecutorService worker=Executors.newSingleThreadExecutor();
+ private final Handler handler=new Handler(Looper.getMainLooper());
+ private volatile boolean cancelled;private volatile ParcelFileDescriptor tun;private volatile Process process;private volatile ResolverRelay relay;
+ private TProxyService adapter;private ConnectivityManager connectivity;private ConnectivityManager.NetworkCallback callback;
+ @Override public void onCreate(){super.onCreate();connectivity=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);}
+ @Override public int onStartCommand(Intent intent,int flags,int startId){
+  if(intent==null||"stop".equals(intent.getAction())){requestStop("Terputus");return START_NOT_STICKY;}
+  if(busy||active)return START_NOT_STICKY;busy=true;cancelled=false;status="Menyiapkan VPN uji…";diagnostics="Memulai inti DNS/VLESS…";
+  try{foreground();}catch(Exception e){busy=false;status="Gagal memulai notifikasi VPN";stopSelf();return START_NOT_STICKY;}
+  worker.execute(()->{try{
+   Settings cfg=Settings.load(this);Network network=connectivity.getActiveNetwork();NetworkCapabilities caps=network==null?null:connectivity.getNetworkCapabilities(network);
+   if(caps==null||caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN))throw new IOException("Matikan VPN lain dahulu");
+   relay=new ResolverRelay(this,network,cfg.resolver);relay.start();checkCancelled();
+   byte[] random=new byte[20];new SecureRandom().nextBytes(random);StringBuilder p=new StringBuilder();for(byte b:random)p.append(String.format(java.util.Locale.ROOT,"%02x",b&255));String password=p.toString();
+   CountDownLatch ready=new CountDownLatch(1);final int[] port={0};
+   File executable=new File(getApplicationInfo().nativeLibraryDir,"libdnsvless.so");
+   process=new ProcessBuilder(executable.getAbsolutePath()).redirectErrorStream(true).start();Process running=process;
+   Thread output=new Thread(()->{try(BufferedReader reader=new BufferedReader(new InputStreamReader(running.getInputStream(),StandardCharsets.UTF_8))){String line;while((line=reader.readLine())!=null){if(line.length()>8192)continue;try{
+    JSONObject event=new JSONObject(line);String kind=event.optString("event");
+    if(kind.equals("ready")){port[0]=event.optInt("port");ready.countDown();}
+    else if(kind.equals("stats")){JSONObject s=event.getJSONObject("stats");diagnostics="UDP · Mode IPv4 · Handshake: "+(s.optLong("sessionConfirmed")==1?"OK":"belum")+"\nDNS kirim/terima: "+s.optLong("dnsSent")+" / "+s.optLong("dnsReceived")+" · RCODE: "+s.optLong("lastRcode")+"\nPaket tunnel: "+s.optLong("dnsPayloads")+" · Respons VLESS: "+s.optLong("vlessResponses")+"\nDNS kompatibilitas: "+s.optLong("dnsFiltered")+" · IPv6 ditolak: "+s.optLong("ipv6Rejected")+"\nTCP aplikasi: "+s.optLong("tcp")+" · DNS HP: "+s.optLong("dnsOK")+" · Gagal: "+s.optLong("fail")+"\nTX/RX: "+s.optLong("tx")+" / "+s.optLong("rx")+" B · UDP dibuang: "+s.optLong("udpDrop");}
+    else if(kind.equals("probe")){status=event.optBoolean("verifiedHTTPS")?"VPN uji · HTTPS terverifikasi berhasil":"VPN uji aktif · tes HTTPS belum berhasil";}
+   }catch(Exception ignored){}}}catch(IOException ignored){}finally{ready.countDown();if(!cancelled)handler.post(()->requestStop("Inti DNS berhenti"));}},"dns-core-output");output.start();
+   JSONObject j=new JSONObject();j.put("uuid",cfg.profile.uuid);j.put("domain",cfg.profile.domain);j.put("resolver","127.0.0.1:"+relay.port());j.put("qtype",cfg.qtype);j.put("smuxVersion",cfg.smux);j.put("listen","socks");j.put("password",password);
+   try(OutputStream input=running.getOutputStream()){input.write((j.toString()+"\n").getBytes(StandardCharsets.UTF_8));}
+   if(!ready.await(12,TimeUnit.SECONDS)||port[0]<1)throw new IOException("Inti DNS gagal dimulai");checkCancelled();
+   File config=new File(getFilesDir(),"tunnel.yml");String yaml="tunnel:\n  mtu: 1280\n  ipv4: 198.18.0.1\n  ipv6: 'fd00:646e:7300::1'\nsocks5:\n  address: 127.0.0.1\n  port: "+port[0]+"\n  username: 'dns'\n  password: '"+password+"'\n  udp: 'udp'\nmisc:\n  tcp-buffer-size: 16384\n  max-session-count: 32\n  connect-timeout: 15000\n  tcp-read-write-timeout: 300000\n  udp-read-write-timeout: 60000\n  log-level: error\n";
+   try(FileOutputStream out=new FileOutputStream(config)){out.write(yaml.getBytes(StandardCharsets.UTF_8));}
+   Builder b=new Builder().setSession("DNS VLESS Lite · "+cfg.qtype).setMtu(1280).addAddress("198.18.0.1",30).addAddress("fd00:646e:7300::1",126).addRoute("0.0.0.0",0).addRoute("::",0).addDnsServer("198.18.0.2").setUnderlyingNetworks(new Network[]{network});b.setBlocking(false);if(Build.VERSION.SDK_INT>=29)b.setMetered(true);
+   checkCancelled();tun=b.establish();if(tun==null)throw new IOException("Izin VPN belum diberikan");checkCancelled();adapter=new TProxyService();if(!adapter.TProxyStartService(config.getAbsolutePath(),tun.getFd()))throw new IOException("Adapter VPN gagal dimulai");Thread.sleep(150);if(!adapter.TProxyIsRunning())throw new IOException("Adapter VPN berhenti");checkCancelled();
+   callback=new ConnectivityManager.NetworkCallback(){@Override public void onLost(Network lost){if(lost.equals(network))requestStop("Jaringan berubah. Sambungkan ulang.");}};
+   connectivity.registerNetworkCallback(new NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(),callback);
+   active=true;busy=false;if(status.startsWith("Menyiapkan"))status="VPN uji aktif · "+cfg.qtype+" · memeriksa HTTPS…";handler.post(this::monitor);
+  }catch(Throwable e){String reason=cancelled?"Terputus":safe(e);cleanup();status=reason;handler.post(()->{stopForeground(true);stopSelf();});}});return START_NOT_STICKY;
+ }
+ private void checkCancelled()throws IOException{if(cancelled)throw new IOException("Dibatalkan");}
+ private static String safe(Throwable e){if(e instanceof IOException){String m=e.getMessage();if(m!=null&&(m.startsWith("Izin VPN")||m.startsWith("Inti DNS")||m.startsWith("Adapter VPN")||m.startsWith("Matikan VPN")||m.startsWith("Proteksi soket")))return m;}return "Gagal memulai VPN. Periksa profil, resolver, dan izin VPN.";}
+ private void foreground(){NotificationManager m=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);m.createNotificationChannel(new NotificationChannel("vpn","VPN uji",NotificationManager.IMPORTANCE_LOW));PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,TunnelService.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);Notification n=new Notification.Builder(this,"vpn").setSmallIcon(android.R.drawable.stat_sys_warning).setContentTitle("DNS VLESS Lite · Uji").setContentText("DNS lewat UDP · VPN uji").setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"Putuskan",stop).build()).build();if(Build.VERSION.SDK_INT>=34)startForeground(1,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED);else startForeground(1,n);}
+ private void monitor(){if(!active)return;Process p=process;if(p==null||!p.isAlive()||adapter==null||!adapter.TProxyIsRunning()){requestStop("Inti VPN berhenti");return;}handler.postDelayed(this::monitor,2000);}
+ private void closeTun(){ParcelFileDescriptor fd=tun;tun=null;if(fd!=null)try{fd.close();}catch(IOException ignored){}}
+ private synchronized void requestStop(String reason){if(cancelled&&!active&&!busy)return;cancelled=true;active=false;busy=true;status="Memutuskan…";closeTun();ResolverRelay r=relay;if(r!=null)r.close();Process p=process;if(p!=null)p.destroy();handler.removeCallbacksAndMessages(null);if(!worker.isShutdown())worker.execute(()->{cleanup();status=reason;handler.post(()->{stopForeground(true);stopSelf();});});}
+ private void cleanup(){cancelled=true;closeTun();ResolverRelay r=relay;relay=null;if(r!=null)r.close();Process p=process;process=null;if(p!=null){p.destroy();try{if(!p.waitFor(1,TimeUnit.SECONDS))p.destroyForcibly();}catch(InterruptedException e){p.destroyForcibly();Thread.currentThread().interrupt();}}if(adapter!=null){adapter.TProxyStopService();adapter=null;}if(callback!=null){try{connectivity.unregisterNetworkCallback(callback);}catch(Exception ignored){}callback=null;}new File(getFilesDir(),"tunnel.yml").delete();active=false;busy=false;}
+ @Override public void onRevoke(){requestStop("Izin VPN dicabut");super.onRevoke();}
+ @Override public void onDestroy(){cancelled=true;closeTun();Process p=process;if(p!=null)p.destroy();handler.removeCallbacksAndMessages(null);if(!worker.isShutdown()){worker.execute(this::cleanup);worker.shutdown();}super.onDestroy();}
+}

@@ -1,0 +1,90 @@
+[
+  {
+    "site": "www.google.com",
+    "addressMode": "domain",
+    "verifiedTLS": true,
+    "httpStatus": "HTTP/1.1 200 OK",
+    "bytes": 1531,
+    "seconds": 2.02
+  },
+  {
+    "site": "www.google.com",
+    "addressMode": "IPv4",
+    "verifiedTLS": true,
+    "httpStatus": "HTTP/1.1 200 OK",
+    "bytes": 1532,
+    "seconds": 2.53
+  },
+  {
+    "site": "www.google.com",
+    "addressMode": "IPv6",
+    "failureClass": "SSLEOFError",
+    "seconds": 1.38
+  },
+  {
+    "site": "www.youtube.com",
+    "addressMode": "domain",
+    "verifiedTLS": true,
+    "httpStatus": "HTTP/1.1 302 Found",
+    "bytes": 2592,
+    "seconds": 6.38
+  },
+  {
+    "site": "www.youtube.com",
+    "addressMode": "IPv4",
+    "verifiedTLS": true,
+    "httpStatus": "HTTP/1.1 302 Found",
+    "bytes": 2593,
+    "seconds": 6.18
+  },
+  {
+    "site": "www.youtube.com",
+    "addressMode": "IPv6",
+    "failureClass": "SSLEOFError",
+    "seconds": 5.64
+  },
+  {
+    "site": "en.wikipedia.org",
+    "addressMode": "domain",
+    "verifiedTLS": true,
+    "httpStatus": "HTTP/1.1 403 Too Many Reqs (1862a4b)",
+    "bytes": 4269,
+    "seconds": 2.62
+  },
+  {
+    "site": "en.wikipedia.org",
+    "addressMode": "IPv4",
+    "verifiedTLS": true,
+    "httpStatus": "HTTP/1.1 403 Too Many Reqs (1862a4b)",
+    "bytes": 4269,
+    "seconds": 3.62
+  },
+  {
+    "site": "en.wikipedia.org",
+    "addressMode": "IPv6",
+    "failureClass": "SSLEOFError",
+    "seconds": 2.71
+  },
+  {
+    "site": "example.com",
+    "addressMode": "domain",
+    "verifiedTLS": true,
+    "httpStatus": "HTTP/1.1 200 OK",
+    "bytes": 923,
+    "seconds": 2.99
+  },
+  {
+    "site": "example.com",
+    "addressMode": "IPv4",
+    "verifiedTLS": true,
+    "httpStatus": "HTTP/1.1 200 OK",
+    "bytes": 923,
+    "seconds": 2.76
+  },
+  {
+    "site": "example.com",
+    "addressMode": "IPv6",
+    "failureClass": "SSLEOFError",
+    "seconds": 2.17
+  }
+]

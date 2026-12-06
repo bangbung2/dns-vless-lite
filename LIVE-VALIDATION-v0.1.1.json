@@ -1,0 +1,8 @@
+{
+  "mode": "SPF UDP transport, smux2",
+  "handshake": true,
+  "verifiedHTTPS": true,
+  "phoneStyleDNS": true,
+  "httpStatus": 204,
+  "stats": {}
+}

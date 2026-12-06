@@ -1,0 +1,23 @@
+# Generated Android/Go output and host-specific setup
+**/.gradle/
+**/build/
+**/local.properties
+**/*.log
+upstream/
+.cache/
+*.apk
+*.zip
+*.jks
+*.keystore
+*.password
+*.pem
+*.key
+.env
+.env.*
+# Internal analysis notes; no reference APK or proprietary binary is published
+PROTOCOL-NOTES.md
+# Never commit profiles, accounts or credentials
+private/
+profiles/
+*credentials*
+*secrets*

@@ -1,0 +1,17 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=DNS VLESS Lite, O=Independent Open Source, C=ID
+Signer #1 certificate SHA-256 digest: 99ecb10b1e5c96e4258e912ec10c213150ee79c5d9b3a7b257e8305d36521851
+Signer #1 certificate SHA-1 digest: 2f1e064a86be8581596b7d02fcd9cff42fb11ab9
+Signer #1 certificate MD5 digest: 5788fecb714e9fa61fd348e2d93b71e3
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 3072
+Signer #1 public key SHA-256 digest: 364884ff23b4036033870a1cb099a5743e11285fa9c47c3d3da901b9c086b46d
+Signer #1 public key SHA-1 digest: 43a4e18ba9d987b3dcf55bd57c98d9d540f524e8
+Signer #1 public key MD5 digest: 34d637cdaf5a7b414d3937b750c5a2a3

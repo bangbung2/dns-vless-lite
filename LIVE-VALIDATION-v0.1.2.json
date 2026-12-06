@@ -1,0 +1,50 @@
+{
+  "release": "0.1.2-test",
+  "transport": "UDP",
+  "qtype": "SPF",
+  "dnsPolicy": [
+    {
+      "type": 28,
+      "rcode": 0,
+      "answers": 0
+    },
+    {
+      "type": 65,
+      "rcode": 0,
+      "answers": 0
+    }
+  ],
+  "sites": [
+    {
+      "site": "www.google.com",
+      "verifiedTLS": true,
+      "httpStatus": "HTTP/1.1 204 No Content"
+    },
+    {
+      "site": "www.youtube.com",
+      "verifiedTLS": true,
+      "httpStatus": "HTTP/1.1 200 OK"
+    },
+    {
+      "site": "example.com",
+      "verifiedTLS": true,
+      "httpStatus": "HTTP/1.1 200 OK"
+    }
+  ],
+  "stats": {
+    "dnsFiltered": 2,
+    "dnsOK": 5,
+    "dnsPayloads": 318,
+    "dnsReceived": 659,
+    "dnsSent": 710,
+    "fail": 1,
+    "ipv6Rejected": 0,
+    "lastRcode": 0,
+    "rx": 17797,
+    "sessionConfirmed": 1,
+    "tcp": 3,
+    "tx": 4923,
+    "udpDrop": 0,
+    "vlessResponses": 6
+  }
+}
