@@ -1,4 +1,4 @@
-# Android 0.1.13 — on-demand ping and resolver TXT check
+# Android 0.1.13 — on-demand ping, resolver TXT check, and bundled Slow DNS Checker v3
 
 ## Behavior
 - HTTPS keepalive/ping now runs **only when there is no traffic**. TUN receive (RX) byte counts are sampled every 2 seconds; while RX is still changing, the probe is skipped and the status shows it was skipped. This removes the observed 1–3 Mbps throughput cost of the periodic probe during active downloads/streaming.
@@ -6,6 +6,12 @@
 - New **Cek DNS resolver (TXT google.com)** button on the home connection settings, directly under the resolver/port fields. It sends one TXT query for google.com to the chosen resolver and port (3-second timeout, single attempt, equivalent to `dig @resolver google.com TXT +time=3 +tries=1`) and shows: latency plus TXT payload when present, `AKTIF · … resolver merespons (NODATA)` when the resolver answers with no TXT records, or the failure reason with likely causes (resolver down, port 53 blocked, slow network).
 - The DNS check leaves the device directly toward the resolver even while the VPN is active (socket is protected), so the result reflects the real network path rather than the tunnel. The check never changes settings and never disconnects the VPN.
 - Notification text no longer claims a fixed ~30-second keepalive.
+- Bundles `assets/scripts/slowdns-checker-v3.sh` inside the APK: an upgraded Slow DNS tunnel checker with two new features.
+- PINGBINTAR (smart ping keepalive): background monitor that pings continuously; when the network drops it sends fresh ping bursts to keep the connection alive and stabilize the network, with backoff and automatic recovery reporting.
+- DNS PUSH menu: pick a resolver with a number key, push it to the chosen resolver location, optionally apply it to local DNS (`/etc/resolv.conf`, with backup), and check DNSTT support with latency right away.
+- Auto mode: keepalive plus periodic DNS checks, run only while the network is UP.
+- Script is extracted from assets and run with `sh`; it requires `dnsutils` (dig) and `iputils-ping` on the device.
+- Native `libdnsvless.so` rebuilt for arm64-v8a and armeabi-v7a from unchanged core source.
 
 ## Important limits
 - Traffic gating is based on TUN RX byte changes only. A stalled download that produces no RX for 10 seconds will be treated as quiet and a probe may run; conversely, background RX traffic can delay probes indefinitely. This is a throughput optimization, not a connectivity oracle.
