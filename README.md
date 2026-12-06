@@ -2,7 +2,9 @@
 
 Aplikasi VPN Android native Java ringan untuk akun DNSTT/VLESS. Tanpa WebView, iklan, analitik, atau akun bawaan.
 
-**Versi terbaru: 0.1.4-test — URI/CAA/DNSKEY + opsi buffer throughput.**
+**Versi Android: 0.1.7 — UI baru, hingga 30 profil terenkripsi, screenshot diizinkan.**
+
+Lihat [catatan rilis](RELEASE-v0.1.7.md) untuk perubahan, cara pakai, dan batas pengujian.
 
 - [Unduh APK dari Releases](https://github.com/bangbung2/dns-vless-lite/releases)
 - Android 8.0+; satu APK untuk ARM64 + ARM32.
@@ -15,13 +17,13 @@ Server Linux siap pakai tersedia di [panduan server](server/README.md). Cocok de
 ## Cara pakai
 
 1. Instal APK. Untuk update, instal menimpa versi lama; package dan signer sama.
-2. Tempel akun `dnstt://`, tekan **Baca profil**.
-3. Pilih QTYPE **SPF**, resolver sesuai akun (misalnya `1.1.1.1:53`), **Mode 2**.
-4. Tekan **Sambungkan VPN Uji** dan izinkan VPN Android.
-5. Bila bermasalah, tekan **Salin diagnostik aman**; hasilnya tidak menyertakan UUID/domain akun.
-6. **Putuskan** menutup TUN, relay dan proses inti; tersedia juga di notifikasi.
+2. Buka **Profil → Tambah profil**, isi nama dan tempel tautan DNSTT.
+3. Pilih profil, atur resolver, QTYPE, serta Mode 2/1 di Beranda.
+4. Tekan **Sambung** dan berikan izin VPN. Status VPN aktif belum menjamin internet tersedia.
+5. Buka **Log → Salin diagnostik** untuk menyalin ringkasan sesi.
+6. **Putuskan** menutup TUN, relay, dan proses inti; tersedia juga di notifikasi.
 
-Profil disimpan persisten dengan Android Keystore AES-GCM, dilengkapi Lihat/Sembunyikan/Hapus. Cadangan dan screenshot dinonaktifkan. Profil dan kunci penandatanganan privat tidak disertakan di repo atau APK.
+Profil disimpan memakai Android Keystore AES-GCM. Akun tunggal lama dimigrasikan ke **Profil saya**. Screenshot biasa diizinkan, tetapi jangan bagikan UUID/tautan akun setelah memilih tampilkan. Tidak ada akun bawaan. Backup Android tetap dinonaktifkan.
 
 ## Fitur dan batas
 
