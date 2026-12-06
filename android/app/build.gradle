@@ -3,7 +3,15 @@ android {
  namespace 'id.dns.vlesslite'
  compileSdk 35
  buildToolsVersion '35.0.0'
- defaultConfig { applicationId 'id.dns.vlesslite'; minSdk 26; targetSdk 35; versionCode 11; versionName '0.1.10'; ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' } }
+ defaultConfig { applicationId 'id.dns.vlesslite'; minSdk 26; targetSdk 35; versionCode 12; versionName '0.1.11'; ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' } }
+ splits {
+  abi {
+   enable true
+   reset()
+   include 'armeabi-v7a', 'arm64-v8a'
+   universalApk true
+  }
+ }
  buildTypes { release { minifyEnabled false } }
  compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
  packagingOptions { jniLibs { useLegacyPackaging true; keepDebugSymbols += ['**/libdnsvless.so'] } }

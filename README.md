@@ -2,16 +2,17 @@
 
 Aplikasi VPN Android native Java ringan untuk akun DNSTT/VLESS. Tanpa WebView, iklan, analitik, atau akun bawaan.
 
-**Versi kode Android: 0.1.10 — ukuran data otomatis B/KB/MB/GB, log berwarna, multi-profil terenkripsi.**
+**Versi kode Android: 0.1.11 — APK ARMv7a, ARM64-v8a, dan Universal.**
 
 APK tersedia di halaman Releases:
+- [v0.1.11 — pilih APK v7a / v8a / Universal](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.11)
 - [v0.1.10 — ukuran data otomatis](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.10)
 - [v0.1.9 — log dan diagnostik berwarna](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.9)
 - [v0.1.8 — editor akun per kolom](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.8)
 - [v0.1.7 — UI dan multi-profil](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.7)
 
 - [Unduh APK dari Releases](https://github.com/bangbung2/dns-vless-lite/releases)
-- Android 8.0+; satu APK untuk ARM64 + ARM32.
+- Android 8.0+; tersedia APK ARMv7a (32-bit), ARM64-v8a (64-bit), atau Universal (keduanya). Cukup instal satu varian. Tidak mendukung x86.
 - Pengguna melaporkan situs web sudah terbuka pada v0.1.2. Dukungan UDP sudah diuji dari lingkungan pengembangan; masih perlu diuji pada HP.
 
 ## Server sendiri (baru)
@@ -95,7 +96,7 @@ cd android
 ./gradlew assembleRelease lintRelease
 ```
 
-Go harus tersedia di PATH. Set `android/local.properties` jika SDK tidak terdeteksi. APK hasil build lokal belum ditandatangani. Kunci rilis tidak dipublikasikan.
+Go harus tersedia di PATH. Set `android/local.properties` jika SDK tidak terdeteksi. APK hasil build lokal belum ditandatangani. Gradle menghasilkan `app-armeabi-v7a-release-unsigned.apk`, `app-arm64-v8a-release-unsigned.apk`, dan `app-universal-release-unsigned.apk` di `android/app/build/outputs/apk/release/`. Kunci rilis tidak dipublikasikan.
 
 `android/` berisi UI/VpnService, relay resolver terlindungi, serta adapter HEV berlisensi terbuka. `core/` berisi protokol dan tes Go. `protocol/` berisi parser dan tes Java. Lisensi dependensi dan revisi adapter dibundel dalam `android/app/src/main/assets/licenses/`. Inti menggunakan bagian DNSTT CC0 dan implementasi VLESS/control exchange independen; **tidak menyertakan binary aplikasi referensi DeemXray**.
 
