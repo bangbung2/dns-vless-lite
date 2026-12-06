@@ -13,15 +13,18 @@ final class Vault {
   if(!store.containsAlias(ALIAS)){KeyGenerator gen=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");gen.init(new KeyGenParameterSpec.Builder(ALIAS,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());gen.generateKey();}
   return (javax.crypto.SecretKey)store.getKey(ALIAS,null);
  }
- static void save(Context c,String text)throws Exception{
+ static void save(Context c,String text)throws Exception{saveNamed(c,"profile",text);}
+ static void saveNamed(Context c,String slot,String text)throws Exception{
   Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key());
   String value=Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP)+":"+Base64.encodeToString(cipher.doFinal(text.getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP);
-  if(!c.getSharedPreferences("vault",0).edit().putString("profile",value).commit())throw new Exception("Gagal menyimpan profil");
+  if(!c.getSharedPreferences("vault",0).edit().putString(slot,value).commit())throw new Exception("Gagal menyimpan profil");
  }
- static String load(Context c)throws Exception{
-  String value=c.getSharedPreferences("vault",0).getString("profile","");if(value.isEmpty())return "";
+ static String load(Context c)throws Exception{return loadNamed(c,"profile");}
+ static String loadNamed(Context c,String slot)throws Exception{
+  String value=c.getSharedPreferences("vault",0).getString(slot,"");if(value.isEmpty())return "";
   String[] parts=value.split(":",2);Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,Base64.decode(parts[0],Base64.NO_WRAP)));
   return new String(cipher.doFinal(Base64.decode(parts[1],Base64.NO_WRAP)),StandardCharsets.UTF_8);
  }
+ static void clearActive(Context c)throws Exception{if(!c.getSharedPreferences("vault",0).edit().remove("profile").commit())throw new Exception("Gagal menghapus profil aktif");}
  static void delete(Context c)throws Exception{if(!c.getSharedPreferences("vault",0).edit().clear().commit())throw new Exception("Gagal menghapus profil");KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);store.deleteEntry(ALIAS);}
 }

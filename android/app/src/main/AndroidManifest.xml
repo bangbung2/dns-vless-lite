@@ -4,7 +4,7 @@
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED"/>
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
- <application android:theme="@android:style/Theme.Material.NoActionBar" android:label="DNS VLESS Lite Uji" android:icon="@drawable/ic_dns" android:extractNativeLibs="true" android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="false" android:supportsRtl="true">
+ <application android:theme="@android:style/Theme.Material.NoActionBar" android:label="DNS VLESS Lite" android:icon="@drawable/ic_dns" android:extractNativeLibs="true" android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="false" android:supportsRtl="true">
   <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
   <!-- VPN consent via VpnService.prepare grants systemExempted eligibility. No alarm permission needed.
        https://developer.android.com/develop/background-work/services/fgs/service-types#system-exempted -->
