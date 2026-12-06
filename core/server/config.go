@@ -1,0 +1,127 @@
+// Package server implements the matching DNS/VLESS server independently.
+package server
+
+import (
+	"dnsvlesslite/dns"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net"
+	"strings"
+)
+
+type Config struct {
+	Listen      string `json:"listen"`
+	Domain      string `json:"domain"`
+	Nameserver  string `json:"nameserver"`
+	UUID        string `json:"uuid"`
+	MaxUDP      int    `json:"maxUDP"`
+	Window      int    `json:"window"`
+	MaxSessions int    `json:"maxSessions"`
+	MaxStreams  int    `json:"maxStreams"`
+	Workers     int    `json:"workers"`
+	MaxQPS      int    `json:"maxQPS"`
+}
+
+func (c *Config) Defaults() {
+	if c.Listen == "" {
+		c.Listen = "0.0.0.0:53"
+	}
+	if c.MaxUDP == 0 {
+		c.MaxUDP = 1232
+	}
+	if c.Window == 0 {
+		c.Window = 512
+	}
+	if c.MaxSessions == 0 {
+		c.MaxSessions = 8
+	}
+	if c.MaxStreams == 0 {
+		c.MaxStreams = 64
+	}
+	if c.Workers == 0 {
+		c.Workers = 4
+	}
+	if c.MaxQPS == 0 {
+		c.MaxQPS = 5000
+	}
+	c.Domain = strings.ToLower(strings.TrimSuffix(c.Domain, "."))
+	c.Nameserver = strings.ToLower(strings.TrimSuffix(c.Nameserver, "."))
+}
+func (c Config) Validate() error {
+	if c.Domain == "" || c.Nameserver == "" {
+		return errors.New("domain and nameserver are required")
+	}
+	for _, name := range []string{c.Domain, c.Nameserver} {
+		if len(name) > 253 || !strings.Contains(name, ".") {
+			return errors.New("invalid DNS name")
+		}
+		for _, label := range strings.Split(name, ".") {
+			if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+				return errors.New("invalid DNS label")
+			}
+			for _, ch := range label {
+				if !(ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9' || ch == '-') {
+					return errors.New("use ASCII DNS names")
+				}
+			}
+		}
+		if _, e := dns.ParseName(name); e != nil {
+			return errors.New("invalid DNS name")
+		}
+	}
+	if c.Nameserver == c.Domain || strings.HasSuffix(c.Nameserver, "."+c.Domain) {
+		return errors.New("nameserver host must be outside the delegated tunnel subdomain")
+	}
+	zone, _ := dns.ParseName(c.Domain)
+	capacity := 254
+	for _, label := range zone {
+		capacity -= len(label) + 1
+	}
+	if (capacity*63/64)*5/8-13 < 80 {
+		return errors.New("tunnel domain is too long for client")
+	}
+	if !validUUID(c.UUID) {
+		return errors.New("invalid account UUID")
+	}
+	host, port, e := net.SplitHostPort(c.Listen)
+	if e != nil || net.ParseIP(host) == nil || net.ParseIP(host).To4() == nil {
+		return errors.New("listen must be an IPv4 address and port")
+	}
+	if _, e = net.LookupPort("udp", port); e != nil {
+		return errors.New("invalid listen port")
+	}
+	if c.MaxUDP < 1232 || c.MaxUDP > 4096 {
+		return errors.New("maxUDP must be 1232..4096")
+	}
+	if c.Window < 64 || c.Window > 1024 || c.MaxSessions < 1 || c.MaxSessions > 16 || c.MaxStreams < 1 || c.MaxStreams > 256 || c.Workers < 1 || c.Workers > 16 || c.MaxQPS < 100 || c.MaxQPS > 20000 {
+		return errors.New("tuning values exceed supported resource bounds")
+	}
+	return nil
+}
+func validUUID(s string) bool {
+	if len(s) != 36 || s[8] != '-' || s[13] != '-' || s[18] != '-' || s[23] != '-' {
+		return false
+	}
+	b, e := hex.DecodeString(strings.ReplaceAll(s, "-", ""))
+	if e != nil || len(b) != 16 {
+		return false
+	}
+	nonzero := false
+	for _, v := range b {
+		nonzero = nonzero || v != 0
+	}
+	return nonzero
+}
+func (c Config) MTU() int {
+	if c.MaxUDP >= 3000 {
+		return 1200
+	}
+	if c.MaxUDP >= 2048 {
+		return 900
+	}
+	return 480
+}
+func (c Config) Summary() string {
+	return fmt.Sprintf("DNS/VLESS server: UDP+TCP DNS, mode2, window=%d, maxUDP=%d, sessions=%d, streams=%d", c.Window, c.MaxUDP, c.MaxSessions, c.MaxStreams)
+}

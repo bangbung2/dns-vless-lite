@@ -21,3 +21,6 @@ private/
 profiles/
 *credentials*
 *secrets*
+
+# Generated Linux server release artifacts
+/server-artifacts/

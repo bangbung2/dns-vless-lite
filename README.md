@@ -8,6 +8,10 @@ Aplikasi VPN Android native Java ringan untuk akun DNSTT/VLESS. Tanpa WebView, i
 - Android 8.0+; satu APK untuk ARM64 + ARM32.
 - Pengguna melaporkan situs web sudah terbuka pada v0.1.2. Dukungan UDP sudah diuji dari lingkungan pengembangan; masih perlu diuji pada HP.
 
+## Server sendiri (baru)
+
+Server Linux siap pakai tersedia di [panduan server](server/README.md). Cocok dengan APK ini, Mode2, keenam QTYPE, TCP+UDP. Installer Ubuntu/Debian menghasilkan akun baru di VPS; tidak memakai akun pihak lain. Rilis server terpisah: [server-v0.1.0](https://github.com/bangbung2/dns-vless-lite/releases/tag/server-v0.1.0). Public UDP53/TCP53 dan delegasi DNS A+NS wajib. Bukan Cloudflare Worker/Railway TCP-only ingress, dan bukan jaminan 30Mbps.
+
 ## Cara pakai
 
 1. Instal APK. Untuk update, instal menimpa versi lama; package dan signer sama.
