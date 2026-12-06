@@ -1,0 +1,23 @@
+{
+  "release": "0.1.3-test",
+  "transport": "UDP DNS SPF",
+  "udpTests": [
+    {
+      "service": "stun.l.google.com",
+      "port": 19302,
+      "protocol": "STUN UDP",
+      "passed": true,
+      "responseBytes": 32,
+      "seconds": 0.49
+    },
+    {
+      "service": "stun.cloudflare.com",
+      "port": 3478,
+      "protocol": "STUN UDP",
+      "passed": true,
+      "responseBytes": 32,
+      "seconds": 0.4
+    }
+  ],
+  "stats": {}
+}

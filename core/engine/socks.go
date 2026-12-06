@@ -15,7 +15,7 @@ import (
 )
 
 // Serve exposes an authenticated loopback SOCKS endpoint to the Android TUN
-// adapter. DNS UDP is carried over VLESS TCP/53; other UDP is explicitly dropped.
+// adapter. DNS uses the compatibility policy; general IPv4 UDP uses VLESS UDP.
 func Serve(t *Tunnel, c Config, emit func(any)) error {
 	if len(c.Password) < 24 {
 		return errors.New("local authentication required")
@@ -27,6 +27,8 @@ func Serve(t *Tunnel, c Config, emit func(any)) error {
 	defer listener.Close()
 	go func() { <-t.closed; listener.Close() }()
 	var tcp, dnsOK, fail, drop, tx, rx, filtered, ipv6Rejected atomic.Int64
+	var udpStats udpCounters
+	udpSlots := make(chan struct{}, 64)
 	var mu sync.Mutex
 	clients := map[net.Conn]bool{}
 	defer func() {
@@ -47,6 +49,7 @@ func Serve(t *Tunnel, c Config, emit func(any)) error {
 			case <-ticker.C:
 			}
 			s := t.Stats()
+			udpStats.stats(s)
 			s["dnsFiltered"] = filtered.Load()
 			s["ipv6Rejected"] = ipv6Rejected.Load()
 			s["tcp"] = tcp.Load()
@@ -147,7 +150,7 @@ func Serve(t *Tunnel, c Config, emit func(any)) error {
 					return e
 				}
 				if request[1] == 3 {
-					return udpDNS(local, t, &dnsOK, &fail, &drop, &filtered)
+					return udpRelay(local, t, &dnsOK, &fail, &drop, &filtered, &ipv6Rejected, &udpStats, udpSlots)
 				}
 				if request[1] != 1 {
 					local.Write([]byte{5, 7, 0, 1, 127, 0, 0, 1, 0, 0})
@@ -227,12 +230,13 @@ func readTarget(r io.Reader) (string, int, []byte, error) {
 	}
 	return host, int(binary.BigEndian.Uint16(b[n:])), wire, nil
 }
-func udpDNS(control net.Conn, t *Tunnel, ok, fail, drop, filtered *atomic.Int64) error {
+func udpRelay(control net.Conn, t *Tunnel, ok, fail, drop, filtered, ipv6Rejected *atomic.Int64, stats *udpCounters, slots chan struct{}) error {
 	relay, e := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if e != nil {
 		return e
 	}
-	defer relay.Close()
+	association := &udpAssociation{tunnel: t, relay: relay, slots: slots, stats: stats, flows: make(map[string]*udpFlow)}
+	defer association.close()
 	p := relay.LocalAddr().(*net.UDPAddr).Port
 	control.Write([]byte{5, 0, 0, 1, 127, 0, 0, 1, byte(p >> 8), byte(p)})
 	control.SetDeadline(time.Time{})
@@ -256,11 +260,28 @@ func udpDNS(control net.Conn, t *Tunnel, ok, fail, drop, filtered *atomic.Int64)
 		}
 		packet := append([]byte(nil), buf[:n]...)
 		if len(packet) < 4 || packet[0] != 0 || packet[1] != 0 || packet[2] != 0 {
+			drop.Add(1)
 			continue
 		}
 		reader := &sliceReader{b: packet[3:]}
 		host, port, wire, e := readTarget(reader)
-		if e != nil || port != 53 || len(reader.b) < 12 {
+		if e != nil || port < 1 || len(reader.b) > maxUDPDatagram {
+			drop.Add(1)
+			continue
+		}
+		if port != 53 {
+			if ip := net.ParseIP(host); ip != nil && ip.To4() == nil {
+				ipv6Rejected.Add(1)
+				drop.Add(1)
+				continue
+			}
+			if e := association.send(host, port, wire, reader.b, *addr); e != nil {
+				stats.failures.Add(1)
+				drop.Add(1)
+			}
+			continue
+		}
+		if len(reader.b) < 12 {
 			drop.Add(1)
 			continue
 		}

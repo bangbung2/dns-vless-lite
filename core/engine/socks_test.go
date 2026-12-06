@@ -106,11 +106,26 @@ func TestSOCKSAndroidAdapterPath(t *testing.T) {
 	u.Write(append([]byte{0, 0, 0, 1, 198, 18, 0, 2, 0, 53}, query...))
 	buf := make([]byte, 2048)
 	n, e := u.Read(buf)
-	u.Close()
-	control.Close()
 	if e != nil || n < 22 || buf[13]&15 != 0 || buf[16] != 0 || buf[17] != 0 {
 		t.Fatal("UDP DNS policy reply")
 	}
+	// General UDP is now VLESS command2, with one stream per destination.
+	// Multiple datagrams must retain their boundaries, including an empty one.
+	for _, port := range []int{9000, 9001} {
+		for _, size := range []int{0, 1, 31, 1200, 4096} {
+			payload := bytes.Repeat([]byte{byte(size % 251)}, size)
+			header := []byte{0, 0, 0, 1, 192, 0, 2, 10, byte(port >> 8), byte(port)}
+			u.SetDeadline(time.Now().Add(10 * time.Second))
+			u.Write(append(header, payload...))
+			answer := make([]byte, 8192)
+			n, e := u.Read(answer)
+			if e != nil || n != len(header)+len(payload) || !bytes.Equal(answer[:n], append(header, payload...)) {
+				t.Fatalf("UDP packet boundary/echo port=%d size=%d err=%v", port, size, e)
+			}
+		}
+	}
+	u.Close()
+	control.Close()
 	conn := authenticate(cfg.Password)
 	defer conn.Close()
 	host := "example.invalid"

@@ -147,7 +147,7 @@ func localFixture(t *testing.T, qtype uint16, version int, target string) string
 						if _, e := io.ReadFull(stream, hdr[1:]); e != nil {
 							return
 						}
-						if hdr[0] != 0 || !bytes.Equal(hdr[1:17], bytes.Repeat([]byte{0x11}, 16)) || hdr[17] != 0 || hdr[18] != 1 {
+						if hdr[0] != 0 || !bytes.Equal(hdr[1:17], bytes.Repeat([]byte{0x11}, 16)) || hdr[17] != 0 || (hdr[18] != 1 && hdr[18] != 2) {
 							return
 						}
 						var kind [1]byte
@@ -170,6 +170,24 @@ func localFixture(t *testing.T, qtype uint16, version int, target string) string
 						}
 						if _, e := io.CopyN(io.Discard, stream, int64(size)); e != nil {
 							return
+						}
+						// Local VLESS UDP fixture: preserve packet boundaries and echo.
+						if hdr[18] == 2 {
+							stream.Write([]byte{0, 0})
+							for {
+								var h [2]byte
+								if _, e := io.ReadFull(stream, h[:]); e != nil {
+									return
+								}
+								n := int(h[0])<<8 | int(h[1])
+								payload := make([]byte, n)
+								if _, e := io.ReadFull(stream, payload); e != nil {
+									return
+								}
+								if _, e := stream.Write(append(h[:], payload...)); e != nil {
+									return
+								}
+							}
 						}
 						remote, e := net.DialTimeout("tcp", target, 3*time.Second)
 						if e != nil {
