@@ -91,6 +91,17 @@ func localFixture(t *testing.T, qtype uint16, version int, target string) string
 				return
 			}
 			data := downstream
+			if qtype == 48 {
+				data = append([]byte{1, 0, 3, 253}, data...)
+			}
+			if qtype == 256 {
+				encoded := []byte(strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(data)))
+				data = append([]byte{0, 10, 0, 1}, dns.EncodeRDataTXT(encoded)...)
+			}
+			if qtype == 257 {
+				encoded := []byte(strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(data)))
+				data = append([]byte{0, 5, 'i', 's', 's', 'u', 'e'}, encoded...)
+			}
 			if qtype == 16 || qtype == 99 {
 				data = dns.EncodeRDataTXT(data)
 			}
@@ -216,7 +227,7 @@ func TestCandidateDNSVlessVerifiedTLS(t *testing.T) {
 	for _, qt := range []struct {
 		name string
 		code uint16
-	}{{"NULL", 10}, {"TXT", 16}, {"SPF", 99}} {
+	}{{"NULL", 10}, {"TXT", 16}, {"SPF", 99}, {"URI", 256}, {"CAA", 257}, {"DNSKEY", 48}} {
 		for _, version := range []int{1, 2} {
 			t.Run(fmt.Sprintf("%s-smux%d", qt.name, version), func(t *testing.T) {
 				resolver := localFixture(t, qt.code, version, strings.TrimPrefix(target.URL, "https://"))
@@ -339,5 +350,39 @@ func TestHeaderPort(t *testing.T) {
 	b := []byte{byte(p >> 8), byte(p)}
 	if binary.BigEndian.Uint16(b) != 443 {
 		t.Fatal("port endian")
+	}
+}
+
+func TestLargeBufferProfileVerifiedTLS(t *testing.T) {
+	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", strconv.Itoa(len("large-buffer-payload")*8192))
+		io.WriteString(w, strings.Repeat("large-buffer-payload", 8192))
+	}))
+	defer target.Close()
+	resolver := localFixture(t, 99, 2, strings.TrimPrefix(target.URL, "https://"))
+	tun, e := New(Config{UUID: "11111111-1111-1111-1111-111111111111", Domain: "tunnel.example.invalid", Resolver: resolver, QType: "SPF", SmuxVersion: 2, Performance: true})
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer tun.Close()
+	if e = tun.VerifySession(); e != nil {
+		t.Fatal(e)
+	}
+	conn, e := tun.Open("example.invalid", 443, 1)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(30 * time.Second))
+	config := target.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	config.ServerName = "example.com"
+	secure := tls.Client(conn, config)
+	if e = secure.Handshake(); e != nil {
+		t.Fatal(e)
+	}
+	fmt.Fprint(secure, "GET / HTTP/1.1\r\nHost: example.invalid\r\nConnection: close\r\n\r\n")
+	all, e := io.ReadAll(secure)
+	if e != nil || !bytes.Contains(all, []byte(strings.Repeat("large-buffer-payload", 8192))) {
+		t.Fatal("large-buffer transfer mismatch", e)
 	}
 }

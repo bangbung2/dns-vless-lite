@@ -2,11 +2,11 @@
 
 Aplikasi VPN Android native Java ringan untuk akun DNSTT/VLESS. Tanpa WebView, iklan, analitik, atau akun bawaan.
 
-**Versi terbaru: 0.1.3-test — UDP IPv4 eksperimental.**
+**Versi terbaru: 0.1.4-test — URI/CAA/DNSKEY + opsi buffer throughput.**
 
 - [Unduh APK dari Releases](https://github.com/bangbung2/dns-vless-lite/releases)
 - Android 8.0+; satu APK untuk ARM64 + ARM32.
-- Pengguna melaporkan situs web sudah terbuka pada v0.1.2. Dukungan UDP v0.1.3 sudah diuji dari lingkungan pengembangan; masih perlu diuji pada HP.
+- Pengguna melaporkan situs web sudah terbuka pada v0.1.2. Dukungan UDP sudah diuji dari lingkungan pengembangan; masih perlu diuji pada HP.
 
 ## Cara pakai
 
@@ -21,7 +21,7 @@ Profil disimpan persisten dengan Android Keystore AES-GCM, dilengkapi Lihat/Semb
 
 ## Fitur dan batas
 
-- Transport tunnel ke resolver: **UDP DNS**, QTYPE SPF/NULL/TXT, resolver dapat diubah.
+- Transport tunnel ke resolver: **UDP DNS**, QTYPE SPF/URI/CAA/DNSKEY/NULL/TXT, resolver dapat diubah.
 - Trafik aplikasi TCP serta **UDP IPv4 melalui VLESS command 2**. Satu stream per tujuan UDP mempertahankan batas datagram dan mendukung banyak balasan.
 - DNS HP melewati kebijakan kompatibilitas IPv4 yang sama untuk UDP maupun TCP. Resolver virtual Android `198.18.0.2` diteruskan melalui VLESS ke `1.1.1.1:53`; bukan DNS langsung/bypass.
 - AAAA/SVCB/HTTPS di DNS HP diberi NOERROR/NODATA untuk menghindari IPv6 yang gagal pada jalur akun yang diuji. QTYPE tunnel luar tidak terpengaruh. Ini bukan DNSSEC validator.
@@ -31,21 +31,39 @@ Profil disimpan persisten dengan Android Keystore AES-GCM, dilengkapi Lihat/Semb
 - Tidak ada fallback jaringan langsung untuk trafik aplikasi, maupun bypass verifikasi sertifikat pada probe HTTPS.
 - Transport DNS kandidat ini tidak memakai lapisan Noise/TLS tambahan. VLESS encryption=none dan base32 bukan enkripsi. HTTPS tujuan tetap diverifikasi. Jangan gunakan build uji ini untuk data sensitif.
 
+## Opsi throughput (uji)
+
+Mode 2 tetap bawaan dan disarankan. Checkbox **Buffer throughput besar** tersedia, **nonaktif secara bawaan** agar setelan normal yang sudah berjalan tetap tersedia.
+
+| Parameter | Normal | Buffer besar |
+|---|---|---|
+| KCP send/receive window | 64 paket | 512 paket |
+| smux receive / per-stream buffer | 1 MiB / 128 KiB | 4 MiB / 512 KiB |
+| Adapter TCP buffer | 16 KiB | 64 KiB |
+| Permintaan buffer UDP socket | default OS | RX1 MiB / TX256 KiB (OS bisa membatasi) |
+
+Timer/retransmit KCP normal tidak diubah; kenaikan memori dibatasi dan bukan jaminan throughput. Coba ON/OFF dengan **QTYPE, server uji, dan jaringan yang sama**, lalu sambungkan ulang setiap perubahan. Matikan bila lebih lambat atau tidak stabil.
+
+**Belum ada bukti bahwa versi ini menyamai 10–15 Mbps aplikasi referensi.** Eksperimen desktop awal dengan timer agresif tidak menunjukkan peningkatan konsisten, sehingga perubahan timer itu dibatalkan. Data eksperimen di `BENCHMARK-v0.1.4.json` bukan hasil APK akhir, bukan uji DeemXray, dan tidak dapat memprediksi speed HP. `scripts/benchmark.py` adalah alat transfer HTTPS terbatas dengan konfigurasi privat hanya lewat stdin.
+
+URI dan CAA memakai codec akun yang diamati: URI priority/weight + character-strings base32; CAA flags/tag + base32. DNSKEY memakai prefix empat byte + payload biner. Parser menolak header/encoding yang tidak lengkap. Dukungan codec bukan jaminan semua resolver/server menerima record tersebut.
+
 ## Validasi
 
 | Pemeriksaan | Hasil |
 |---|---|
 | Go vet + tes race berulang | PASS |
-| Fixture NULL/TXT/SPF × smux1/2 → VLESS → TLS terverifikasi | PASS |
+| Fixture SPF/URI/CAA/DNSKEY/NULL/TXT × smux1/2 → VLESS → TLS terverifikasi | PASS |
 | SOCKS autentikasi, password salah, shutdown, IPv6 rejection | PASS |
 | Kebijakan DNS TCP/UDP dan batas datagram UDP | PASS |
 | UDP fixture: 0/1/31/1200/4096 byte, dua tujuan, stream persisten | PASS |
-| Live SPF/NULL → HTTPS Google204 | PASS |
+| Live SPF/NULL/URI/CAA/DNSKEY → HTTPS Google204 | PASS |
+| URI/CAA/DNSKEY, profil normal dan buffer besar → HTTPS204 | PASS |
 | Live DNS virtual → A → IPv4 hasil DNS → Google204/YouTube200/example.com200 | PASS |
 | Live UDP VLESS → STUN Google19302/Cloudflare3478 | PASS, transaction ID dan magic cookie diperiksa |
 | Android assembleRelease + lintRelease | PASS, 0 error |
 | Signer v2/v3, APK alignment 16KB, dual ARM | Diperiksa sebelum rilis |
-| APK v0.1.3 pada HP, game/QUIC/video call | Belum dikonfirmasi |
+| APK v0.1.4 pada HP, game/QUIC/video call | Belum dikonfirmasi |
 
 Hasil live tersanitasi ada di `LIVE-VALIDATION-*.json`. Tidak berisi profil akun, alamat NAT hasil STUN, atau kunci privat. HTTP200 YouTube hanya membuktikan respons halaman, bukan pemutaran video. Respons situs403 adalah kebijakan situs, bukan keberhasilan membuka kontennya.
 
@@ -68,6 +86,7 @@ Go harus tersedia di PATH. Set `android/local.properties` jika SDK tidak terdete
 
 ## Riwayat singkat
 
+- **0.1.4:** URI/CAA/DNSKEY, pilihan buffer throughput opt-in, diagnostik QTYPE/Mode/window, tes codec/transfer besar.
 - **0.1.3:** UDP IPv4 melalui VLESS, lifecycle/limit per-flow, penghitung UDP.
 - **0.1.2:** mode kompatibilitas IPv4, DNS virtual/filter, penghitung trafik langsung. Pengguna mengonfirmasi web terbuka.
 - **0.1.1:** perbaikan handshake awal DNSTT; HTTPS langsung berhasil.

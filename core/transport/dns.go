@@ -139,6 +139,30 @@ func dnsResponsePayload(resp *dns.Message, domain dns.Name, qtype uint16) []byte
 		payload, err = dns.DecodeRDataTXT(answer.Data)
 	case 10:
 		payload = answer.Data // RFC1035 NULL: binary RDATA.
+	case 48: // DNSKEY's four fixed bytes precede binary tunnel payload.
+		if len(answer.Data) < 4 {
+			return nil
+		}
+		payload = answer.Data[4:]
+	case 256: // Observed URI: priority/weight + character-strings of base32.
+		if len(answer.Data) < 4 {
+			return nil
+		}
+		var encoded []byte
+		encoded, err = dns.DecodeRDataTXT(answer.Data[4:])
+		if err == nil {
+			payload, err = base32Encoding.DecodeString(string(bytes.ToUpper(encoded)))
+		}
+	case 257: // Observed CAA: flags/tag, then unpadded base32 value.
+		if len(answer.Data) < 2 {
+			return nil
+		}
+		offset := 2 + int(answer.Data[1])
+		if offset > len(answer.Data) {
+			return nil
+		}
+		payload, err = base32Encoding.DecodeString(string(bytes.ToUpper(answer.Data[offset:])))
+
 	default:
 		return nil
 	}

@@ -23,6 +23,7 @@ type Config struct {
 	Resolver    string `json:"resolver"`
 	QType       string `json:"qtype"`
 	SmuxVersion int    `json:"smuxVersion"`
+	Performance bool   `json:"performance"`
 	Listen      string `json:"listen"`
 	Password    string `json:"password"`
 	StatsFile   string `json:"statsFile"`
@@ -52,8 +53,14 @@ func New(c Config) (*Tunnel, error) {
 		q = 16
 	case "SPF":
 		q = 99
+	case "URI":
+		q = 256
+	case "CAA":
+		q = 257
+	case "DNSKEY":
+		q = 48
 	default:
-		return nil, errors.New("this core currently supports NULL, TXT and SPF only")
+		return nil, errors.New("this core currently supports SPF, URI, CAA, DNSKEY, NULL and TXT")
 	}
 	zone, err := dns.ParseName(c.Domain)
 	if err != nil {
@@ -69,6 +76,10 @@ func New(c Config) (*Tunnel, error) {
 	udp, err := net.ListenPacket("udp", "0.0.0.0:0")
 	if err != nil {
 		return nil, err
+	}
+	if socket, ok := udp.(*net.UDPConn); ok && c.Performance {
+		socket.SetReadBuffer(1024 * 1024)
+		socket.SetWriteBuffer(256 * 1024)
 	}
 	// The Android host routes this UDP connection through a protected loopback relay.
 	pc := transport.NewDNSPacketConn(udp, remote, zone, q)
@@ -90,7 +101,11 @@ func New(c Config) (*Tunnel, error) {
 	}
 	conn.SetStreamMode(true)
 	conn.SetNoDelay(0, 20, 0, 1)
-	conn.SetWindowSize(64, 64)
+	window := 64
+	if c.Performance {
+		window = 512
+	}
+	conn.SetWindowSize(window, window)
 	conn.SetACKNoDelay(true)
 	conn.SetMtu(mtu)
 	cfg := smux.DefaultConfig()
@@ -102,6 +117,10 @@ func New(c Config) (*Tunnel, error) {
 	cfg.KeepAliveTimeout = 90 * time.Second
 	cfg.MaxReceiveBuffer = 1024 * 1024
 	cfg.MaxStreamBuffer = 128 * 1024
+	if c.Performance {
+		cfg.MaxReceiveBuffer = 4 * 1024 * 1024
+		cfg.MaxStreamBuffer = 512 * 1024
+	}
 	sess, err := smux.Client(conn, cfg)
 	if err != nil {
 		conn.Close()

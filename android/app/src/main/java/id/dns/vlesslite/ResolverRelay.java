@@ -7,12 +7,12 @@ import java.util.concurrent.atomic.AtomicLong;
 final class ResolverRelay implements Closeable {
  private final DatagramSocket local,upstream;private volatile boolean closed;private volatile SocketAddress peer;
  final AtomicLong sent=new AtomicLong(),received=new AtomicLong();
- ResolverRelay(VpnService service,Network network,String resolver)throws IOException{
+ ResolverRelay(VpnService service,Network network,String resolver,boolean fast)throws IOException{
   int i=resolver.lastIndexOf(':');String host=resolver.substring(0,i);int port=Integer.parseInt(resolver.substring(i+1));
   InetAddress[] resolved=network.getAllByName(host);if(resolved.length==0)throw new IOException("Resolver tidak ditemukan");
   upstream=new DatagramSocket(null);try{
-   if(!service.protect(upstream))throw new IOException("Proteksi soket DNS gagal");network.bindSocket(upstream);upstream.connect(new InetSocketAddress(resolved[0],port));
-   local=new DatagramSocket(new InetSocketAddress("127.0.0.1",0));
+   if(!service.protect(upstream))throw new IOException("Proteksi soket DNS gagal");network.bindSocket(upstream);if(fast){upstream.setReceiveBufferSize(1024*1024);upstream.setSendBufferSize(256*1024);}upstream.connect(new InetSocketAddress(resolved[0],port));
+   local=new DatagramSocket(new InetSocketAddress("127.0.0.1",0));if(fast){local.setReceiveBufferSize(1024*1024);local.setSendBufferSize(256*1024);}
   }catch(IOException|RuntimeException e){upstream.close();throw e;}
  }
  int port(){return local.getLocalPort();}

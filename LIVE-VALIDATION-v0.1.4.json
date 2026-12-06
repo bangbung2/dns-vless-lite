@@ -1,0 +1,109 @@
+{
+  "newQTypes": [
+    {
+      "qtype": "URI",
+      "largeBuffer": false,
+      "seconds": 1.87,
+      "candidateOnly": true,
+      "dns": {
+        "dnsPayloads": 61,
+        "dnsReceived": 126,
+        "dnsSent": 134,
+        "lastRcode": 0,
+        "sessionConfirmed": 1,
+        "vlessResponses": 1
+      },
+      "httpStatus": 204,
+      "result": "Certificate-verified HTTPS reached through candidate tunnel; Android and other QTYPEs remain unvalidated",
+      "verifiedHTTPS": true
+    },
+    {
+      "qtype": "URI",
+      "largeBuffer": true,
+      "seconds": 1.81,
+      "candidateOnly": true,
+      "dns": {
+        "dnsPayloads": 76,
+        "dnsReceived": 161,
+        "dnsSent": 167,
+        "lastRcode": 0,
+        "sessionConfirmed": 1,
+        "vlessResponses": 1
+      },
+      "httpStatus": 204,
+      "result": "Certificate-verified HTTPS reached through candidate tunnel; Android and other QTYPEs remain unvalidated",
+      "verifiedHTTPS": true
+    },
+    {
+      "qtype": "CAA",
+      "largeBuffer": false,
+      "seconds": 1.3,
+      "candidateOnly": true,
+      "dns": {
+        "dnsPayloads": 31,
+        "dnsReceived": 75,
+        "dnsSent": 81,
+        "lastRcode": 0,
+        "sessionConfirmed": 1,
+        "vlessResponses": 1
+      },
+      "httpStatus": 204,
+      "result": "Certificate-verified HTTPS reached through candidate tunnel; Android and other QTYPEs remain unvalidated",
+      "verifiedHTTPS": true
+    },
+    {
+      "qtype": "CAA",
+      "largeBuffer": true,
+      "seconds": 1.13,
+      "candidateOnly": true,
+      "dns": {
+        "dnsPayloads": 39,
+        "dnsReceived": 83,
+        "dnsSent": 89,
+        "lastRcode": 0,
+        "sessionConfirmed": 1,
+        "vlessResponses": 1
+      },
+      "httpStatus": 204,
+      "result": "Certificate-verified HTTPS reached through candidate tunnel; Android and other QTYPEs remain unvalidated",
+      "verifiedHTTPS": true
+    },
+    {
+      "qtype": "DNSKEY",
+      "largeBuffer": false,
+      "seconds": 1.26,
+      "candidateOnly": true,
+      "dns": {
+        "dnsPayloads": 35,
+        "dnsReceived": 77,
+        "dnsSent": 84,
+        "lastRcode": 0,
+        "sessionConfirmed": 1,
+        "vlessResponses": 1
+      },
+      "httpStatus": 204,
+      "result": "Certificate-verified HTTPS reached through candidate tunnel; Android and other QTYPEs remain unvalidated",
+      "verifiedHTTPS": true
+    },
+    {
+      "qtype": "DNSKEY",
+      "largeBuffer": true,
+      "seconds": 1.29,
+      "candidateOnly": true,
+      "dns": {
+        "dnsPayloads": 25,
+        "dnsReceived": 61,
+        "dnsSent": 68,
+        "lastRcode": 0,
+        "sessionConfirmed": 1,
+        "vlessResponses": 1
+      },
+      "httpStatus": 204,
+      "result": "Certificate-verified HTTPS reached through candidate tunnel; Android and other QTYPEs remain unvalidated",
+      "verifiedHTTPS": true
+    }
+  ],
+  "mode": 2,
+  "transport": "UDP",
+  "scope": "Final default timing; both normal and opt-in large-buffer profiles. Not a speed benchmark or physical-phone result."
+}
