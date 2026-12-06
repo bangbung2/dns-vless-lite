@@ -2,9 +2,10 @@
 
 Aplikasi VPN Android native Java ringan untuk akun DNSTT/VLESS. Tanpa WebView, iklan, analitik, atau akun bawaan.
 
-**Versi kode Android: 0.1.11 — APK ARMv7a, ARM64-v8a, dan Universal.**
+**Versi kode Android: 0.1.12 — keepalive berkala dan ping HTTPS melalui VPN.**
 
 APK tersedia di halaman Releases:
+- [v0.1.12 — keepalive & ping HTTPS](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.12)
 - [v0.1.11 — pilih APK v7a / v8a / Universal](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.11)
 - [v0.1.10 — ukuran data otomatis](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.10)
 - [v0.1.9 — log dan diagnostik berwarna](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.9)
@@ -34,6 +35,12 @@ Profil disimpan persisten dengan Android Keystore AES-GCM. Hingga 30 profil dapa
 Screenshot biasa **diizinkan**. UUID disamarkan di editor secara bawaan; hindari membagikan screenshot setelah menekan Tampilkan UUID. Nama/domain/resolver masih dapat terlihat. Cadangan Android dinonaktifkan. Akun pengguna dan kunci penandatanganan privat tidak disertakan di repo atau APK.
 
 Update ini mempertahankan UDP dan mesin koneksi sebelumnya; tidak menjanjikan perbaikan resolver operator atau peningkatan throughput.
+
+## Keepalive & ping HTTPS
+
+Selama VPN aktif, aplikasi mengirim tes HTTPS pertama setelah sekitar 5 detik, lalu menunggu 30 detik setelah tiap tes selesai sebelum mengulang. Latensi mencakup DNS/TLS/HTTP, bukan ping ICMP. HTTPS dibawa di dalam tunnel; transport luar tetap DNS UDP. Hasil dan jumlah gagal tampil di Beranda/Log. Satu kegagalan tidak memutus VPN otomatis.
+
+Layanan foreground dan partial CPU wake lock membantu sesi aktif saat layar mati. Keduanya bukan jaminan aplikasi tidak bisa dihentikan Android/Xiaomi. Fitur memakai data dan baterai tambahan. Buka **Atur baterai → Tanpa batasan** dan izinkan autostart bila tersedia. Putuskan/force stop tetap dihormati. Tidak ada auto-reconnect atau auto-start saat boot. Lihat [catatan rilis](RELEASE-v0.1.12.md) untuk detail dan batas pengujian.
 
 ## Fitur dan batas
 

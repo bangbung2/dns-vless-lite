@@ -26,6 +26,7 @@ final class DiagnosticTone {
   if(counters)return INFO;
   if(s.contains("gagal")||s.contains("timeout")||s.contains("ditolak/gagal")||s.contains("tidak valid")||s.contains("berhenti")||s.contains("dicabut")||s.contains("koneksi ditutup"))return ERROR;
   if(s.contains("handshake: ok"))return OK;
+  if(s.endsWith(": nonaktif"))return IDLE;
   if(s.equals("terputus")||s.contains("belum ada trafik")||s.contains("resolver aktif: belum ada"))return IDLE;
   return INFO;
  }
@@ -39,7 +40,7 @@ final class DiagnosticTone {
  }
  static String group(String all,int group){
   StringBuilder b=new StringBuilder();for(String line:all.split("\\n")){
-   boolean path=line.startsWith("Resolver aktif:")||line.startsWith("Tes ");
+   boolean path=line.startsWith("Resolver aktif:")||line.startsWith("Tes ")||line.startsWith("Keepalive HTTPS:");
    boolean adapter=line.startsWith("Adaptor:")||line.startsWith("TUN ");
    boolean traffic=line.startsWith("TX/RX:")||line.startsWith("UDP TX/RX:")||line.contains("Handshake:")||line.startsWith("DNS kirim/terima:");
    if((group==0&&path)||(group==1&&traffic)||(group==2&&!path)){if(b.length()>0)b.append('\n');b.append(line);}
