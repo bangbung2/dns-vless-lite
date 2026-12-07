@@ -1,0 +1,58 @@
+name: DNSVLESSLite
+options:
+  bundleIdPrefix: id.dns.vlesslite
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1,2"
+
+targets:
+  DNSVLESSLite:
+    type: application
+    platform: iOS
+    sources:
+      - path: DNSVLESSLite
+        excludes:
+          - "TunnelProvider.swift"
+          - "TunnelExtension.entitlements"
+    info:
+      path: DNSVLESSLite/Info.plist
+    settings:
+      base:
+        INFOPLIST_FILE: DNSVLESSLite/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: id.dns.vlesslite.ios
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGNING_REQUIRED: NO
+        ENABLE_PREVIEWS: YES
+        GENERATE_INFOPLIST_FILE: NO
+    dependencies:
+      - target: TunnelExtension
+
+  TunnelExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: DNSVLESSLite
+        includes:
+          - "TunnelProvider.swift"
+      - path: DNSVLESSLite/TunnelExtension.entitlements
+    info:
+      path: DNSVLESSLite/TunnelInfo.plist
+      properties:
+        CFBundleDisplayName: DNS VLESS Tunnel
+        CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel-provider
+          NSExtensionPrincipalClass: TunnelProvider
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: id.dns.vlesslite.ios.tunnel
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGNING_REQUIRED: NO
+        ENABLE_PREVIEWS: NO

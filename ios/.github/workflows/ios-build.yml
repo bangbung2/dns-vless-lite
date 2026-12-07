@@ -1,0 +1,94 @@
+name: iOS Build
+
+on:
+  push:
+    branches: [ main, ios ]
+  workflow_dispatch:
+    inputs:
+      build_only:
+        description: "Build only (skip signing/export IPA)"
+        type: boolean
+        default: true
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.2"
+
+      - name: Build Go core (ios/arm64)
+        run: |
+          CORE="$GITHUB_WORKSPACE/core"
+          chmod +x ios/scripts/build-go-core-ios.sh
+          ./ios/scripts/build-go-core-ios.sh "$CORE" "$GITHUB_WORKSPACE/ios/DNSVLESSLite/dnsvless.arm64"
+
+      - name: Setup XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          xcodebuild -project DNSVLESSLite.xcodeproj \
+            -scheme DNSVLESSLite \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            build
+
+      - name: Archive + Export IPA (if signing secrets present)
+        if: ${{ !inputs.build_only }}
+        working-directory: ios
+        env:
+          APPLE_CERT_BASE64: ${{ secrets.APPLE_CERT_BASE64 }}
+          APPLE_PROVISION_BASE64: ${{ secrets.APPLE_PROVISION_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+        run: |
+          set -e
+          mkdir -p /tmp/sign
+          if [ -n "$APPLE_CERT_BASE64" ]; then
+            echo "$APPLE_CERT_BASE64" | base64 -d > /tmp/sign/cert.p12
+            echo "$APPLE_PROVISION_BASE64" | base64 -d > /tmp/sign/provision.mobileprovision
+            security import /tmp/sign/cert.p12 -P "$APPLE_CERT_PASSWORD" -k /tmp/sign/keychain.keychain -T /tmp/sign/keychain.keychain
+            cp /tmp/sign/provision.mobileprovision /tmp/sign/embedded.mobileprovision
+          fi
+          xcodebuild -project DNSVLESSLite.xcodeproj \
+            -scheme DNSVLESSLite \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/DNSVLESSLite.xcarchive \
+            archive \
+            CODE_SIGNING_ALLOWED=NO
+          if [ -f /tmp/sign/embedded.mobileprovision ]; then
+            xcodebuild -exportArchive \
+              -archivePath build/DNSVLESSLite.xcarchive \
+              -exportPath build/export \
+              -exportOptionsPlist ExportOptions.plist
+          else
+            echo "No signing secrets: built unsigned archive only."
+          fi
+
+      - name: Upload IPA
+        if: ${{ !inputs.build_only && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: DNSVLESSLite-IPA
+          path: ios/build/export/*.ipa
+          if-no-files-found: warn
+
+      - name: Upload unsigned archive
+        if: ${{ inputs.build_only && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: DNSVLESSLite-Archive
+          path: ios/build/DNSVLESSLite.xcarchive
+          if-no-files-found: warn
