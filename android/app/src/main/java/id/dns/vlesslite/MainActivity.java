@@ -37,7 +37,7 @@ public final class MainActivity extends Activity {
   LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(20),dp(15),dp(20),dp(10));
   ImageView logo=new ImageView(this);logo.setImageResource(id.dns.vlesslite.R.drawable.ic_dns);header.addView(logo,new LinearLayout.LayoutParams(dp(46),dp(46)));
   LinearLayout brand=column();brand.setPadding(dp(12),0,0,0);brand.addView(text("DNS VLESS",20,TEXT,true));brand.addView(text("LITE  /  UDP TUNNEL",10,MINT,true));header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-  TextView version=text("0.1.14",12,MUTED,false);header.addView(version);shell.addView(header);
+  TextView version=text("0.1.15",12,MUTED,false);header.addView(version);shell.addView(header);
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);body=column();body.setPadding(dp(20),dp(10),dp(20),dp(24));scroll.addView(body);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   if(tab==0)home();else if(tab==1)profiles();else logs();
   nav=new LinearLayout(this);nav.setPadding(dp(12),dp(8),dp(12),dp(10));nav.setBackgroundColor(CARD);
@@ -70,16 +70,49 @@ public final class MainActivity extends Activity {
  }
  private void profiles(){
   section("Profil tersimpan",store.entries.size()+" profil · terenkripsi di perangkat");
-  body.addView(button("+ Tambah profil DNSTT",true,()->edit(null)),wide());
+  LinearLayout addRow=new LinearLayout(this);addRow.addView(button("+ Tambah profil DNSTT",true,()->edit(null)),weight());addRow.addView(button("Impor profil",false,()->importProfile()),weight());body.addView(addRow,wide());
   if(store.entries.isEmpty()){LinearLayout empty=card();empty.addView(text("Akunmu, tersusun rapi.",19,TEXT,true));empty.addView(text("Tempel tautan akun, beri nama, lalu pilih untuk digunakan. Tidak ada akun bawaan.",14,MUTED,false));}
   for(ProfileStore.Entry e:store.entries){LinearLayout c=card();boolean chosen=e.id.equals(store.selected);c.addView(text(chosen?"● DIPILIH":"PROFIL TERSIMPAN",10,chosen?MINT:MUTED,true));c.addView(text(e.name,20,TEXT,true));c.addView(text(e.settings.profile.domain,13,MUTED,false));c.addView(text(e.settings.qtype+"  ·  Mode "+e.settings.smux+"  ·  UDP",12,MINT,false));LinearLayout row=new LinearLayout(this);row.addView(button(chosen?"Dipilih":"Gunakan",chosen,()->choose(e)),weight());row.addView(button("Edit",false,()->edit(e)),weight());row.addView(button("Export",false,()->export(e)),weight());row.addView(button("Hapus",false,()->remove(e)),weight());c.addView(row,wide());}
  }
 
  private void export(ProfileStore.Entry e){StringBuilder sb=new StringBuilder();sb.append("Profil: ").append(e.name).append("\n");sb.append("Tautan: ").append(e.settings.uri).append("\n");sb.append("QTYPE: ").append(e.settings.qtype).append("\n");sb.append("Resolver: ").append(e.settings.resolver).append("\n");sb.append("Mode sesi: ").append(e.settings.smux).append("\n");sb.append("Buffer throughput: ").append(e.settings.performance?"Ya":"Tidak");ClipboardManager cb=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(ClipData.newPlainText("Profil "+e.name,sb.toString()));toast("Profil diekspor ke papan salin: "+e.name);}
+
+ private static String lineValue(String text,String label){for(String line:text.split("\n")){String l=line.trim();if(l.startsWith(label+":"))return l.substring(label.length()+1).trim();}return null;}
+
+ private void importProfile(){
+  LinearLayout panel=column();panel.setPadding(dp(20),dp(10),dp(20),dp(10));
+  panel.addView(text("IMPOR PROFIL",18,TEXT,true));
+  panel.addView(text("Tempel blok backup hasil Export, atau tautan dnstt:// ... lalu periksa.",12,MUTED,false));
+  final EditText box=field("Tempel blok backup / tautan");box.setMinLines(5);box.setGravity(Gravity.TOP);box.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_MULTI_LINE);
+  panel.addView(box,wide());
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Impor profil").setView(panel).setNegativeButton("Batal",null).setPositiveButton("Impor",null).create();
+  dialog.setOnShowListener(d->{dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+   String raw=box.getText().toString().trim();
+   if(raw.isEmpty()){box.setError("Tempel blok backup atau tautan dulu");box.requestFocus();return;}
+   try{
+    String link=lineValue(raw,"Tautan");
+    if(link==null){int idx=raw.indexOf("dnstt://");if(idx>=0){int end=raw.length();for(int i=idx;i<raw.length();i++){char ch=raw.charAt(i);if(ch==' '||ch=='\t'||ch=='\n'){end=i;break;}}link=raw.substring(idx,end);}}
+    if(link==null||link.trim().isEmpty())throw new IllegalArgumentException("Tidak ada tautan dnstt di teks");
+    link=Settings.normalize(link.trim());
+    DnsProfile p=DnsProfile.parse(link);
+    String q=lineValue(raw,"QTYPE");String r=lineValue(raw,"Resolver");String m=lineValue(raw,"Mode sesi");String b=lineValue(raw,"Buffer throughput");
+    String name=lineValue(raw,"Profil");if(name==null||name.isEmpty())name=AccountFields.suggestedName(link);if(name.isEmpty())name="Profil impor";if(name.length()>48)name=name.substring(0,48);
+    int mode=2;if(m!=null&&m.equals("1"))mode=1;
+    boolean performance="Ya".equalsIgnoreCase(b==null?"":b);
+    Settings s=new Settings(link,q==null?p.qtype:q,r==null?p.resolver:r,mode,performance);
+    ProfileStore.Entry e=new ProfileStore.Entry(UUID.randomUUID().toString(),name,s);store.entries.add(e);
+    String old=store.selected;store.selected=e.id;
+    try{store.save(this);}catch(Exception ex){store.entries.remove(e);store.selected=old;throw ex;}
+    dialog.dismiss();render();toast("Profil diimpor: "+name);
+   }catch(IllegalArgumentException ex){box.setError(ex.getMessage());box.requestFocus();}
+   catch(Exception ex){box.setError("Format impor tidak valid");box.requestFocus();}
+  });});
+  dialog.show();
+ }
  private void logs(){
   section("Log & diagnostik","Warna + label status, diperbarui otomatis");
   LinearLayout summary=card();summary.addView(text("STATUS VPN",10,BLUE,true));liveStatus=text("",16,TEXT,true);summary.addView(liveStatus,wide());sessionNotice=text("",12,MUTED,false);summary.addView(sessionNotice,wide());
-  summary.addView(button("Salin semua diagnostik",true,()->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(ClipData.newPlainText("Diagnostik VPN","DNS VLESS Lite 0.1.14\n"+TunnelService.status+"\n"+ByteUnits.forCopy(TunnelService.diagnosticText())));toast("Diagnostik disalin tanpa UUID atau tautan akun");}),wide());
+  summary.addView(button("Salin semua diagnostik",true,()->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(ClipData.newPlainText("Diagnostik VPN","DNS VLESS Lite 0.1.15\n"+TunnelService.status+"\n"+ByteUnits.forCopy(TunnelService.diagnosticText())));toast("Diagnostik disalin tanpa UUID atau tautan akun");}),wide());
   LinearLayout legend=card();legend.addView(text("ARTI WARNA",10,MUTED,true));legend.addView(text("● OK — pemeriksaan berhasil",13,MINT,false),wide());legend.addView(text("● TUNGGU / PERINGATAN — proses atau perlu diperiksa",13,AMBER,false),wide());legend.addView(text("● GAGAL — pemeriksaan atau koneksi gagal",13,RED,false),wide());legend.addView(text("● INFO — konfigurasi dan statistik",13,BLUE,false),wide());
   LinearLayout path=card();path.addView(text("PEMERIKSAAN JALUR",11,BLUE,true));pathDetails=diagnosticView();path.addView(pathDetails,wide());
   LinearLayout traffic=card();traffic.addView(text("TRAFIK TUNNEL",11,BLUE,true));traffic.addView(text("Ukuran otomatis · 1 KB = 1.024 B",11,MUTED,false),wide());trafficDetails=diagnosticView();traffic.addView(trafficDetails,wide());
