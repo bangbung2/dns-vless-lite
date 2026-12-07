@@ -1,6 +1,8 @@
 name: Upload release APKs
 on:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   upload:
     runs-on: ubuntu-latest
