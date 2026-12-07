@@ -1,6 +1,11 @@
 name: Upload release APKs
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (contoh: v0.1.14)'
+        required: false
+        default: 'v0.1.14'
 permissions:
   contents: write
 jobs:
@@ -11,4 +16,5 @@ jobs:
       - name: Upload APKs to release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload v0.1.13 release-assets/*.apk
+          TAG: ${{ github.event.inputs.tag }}
+        run: gh release upload "$TAG" release-assets/*.apk
