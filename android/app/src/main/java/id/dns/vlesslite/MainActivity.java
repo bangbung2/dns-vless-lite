@@ -216,7 +216,7 @@ public final class MainActivity extends Activity {
  }
  private java.util.List<String> operatorDnsServers(){
   java.util.List<String> out=new java.util.ArrayList<>();
-  try{ConnectivityManager cm=(ConnectivityManager)getSystemService(Context.CONNECTIVITY_SERVICE);if(cm!=null){Network n=cm.getActiveNetwork();if(n!=null){LinkProperties lp=cm.getLinkProperties(n);if(lp!=null)for(InetAddress a:lp.getDnsServers())if(!out.contains(a.getHostAddress()))out.add(a.getHostAddress());}}}
+  try{ConnectivityManager cm=(ConnectivityManager)getSystemService(Context.CONNECTIVITY_SERVICE);if(cm!=null){Network n=cm.getActiveNetwork();if(n!=null){LinkProperties lp=cm.getLinkProperties(n);if(lp!=null)for(InetAddress a:lp.getDnsServers())if(!out.contains(a.getHostAddress()))out.add(a.getHostAddress());}}
   }catch(Exception ignored){}
   if(out.isEmpty()){try{BufferedReader r=new BufferedReader(new InputStreamReader(new FileInputStream("/system/etc/resolv.conf")));String line;while((line=r.readLine())!=null){line=line.trim();if(line.startsWith("nameserver")){String ip=line.substring(line.indexOf(' ')+1).trim();if(!out.contains(ip)&&!ip.isEmpty())out.add(ip);}}r.close();}catch(Exception ignored){}}
   return out;
