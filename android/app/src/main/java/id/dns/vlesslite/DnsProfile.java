@@ -36,8 +36,17 @@ public final class DnsProfile {
    String transport=params.getOrDefault("transport","udp").toLowerCase(Locale.ROOT);
    // This first model admits only the observed UDP transport, not speculative modes.
    if(!transport.equals("udp"))throw new IllegalArgumentException("Transport ini belum divalidasi");
-   int colon=dns.lastIndexOf(':');if(colon<1||dns.indexOf(':')!=colon)throw new IllegalArgumentException("Resolver harus host:port IPv4/domain");
-   hostname(dns.substring(0,colon));int dnsPort=Integer.parseInt(dns.substring(colon+1));if(dnsPort<1||dnsPort>65535)throw new IllegalArgumentException("Port resolver tidak valid");
+   String dnsHost,dnsPortText;
+   int brace=dns.indexOf(']');
+   if(brace>=0){if(!dns.startsWith("["))throw new IllegalArgumentException("Format resolver tidak valid");
+    dnsHost=dns.substring(1,brace);int pc=dns.indexOf(':',brace);if(pc<0)throw new IllegalArgumentException("Format resolver [IPv6]:port tidak lengkap");
+    dnsPortText=dns.substring(pc+1);}
+   else{int colon=dns.lastIndexOf(':');if(colon<1||dns.indexOf(':')!=colon)throw new IllegalArgumentException("Resolver harus host:port IPv4/domain atau [IPv6]:port");
+    dnsHost=dns.substring(0,colon);dnsPortText=dns.substring(colon+1);}
+   if(dnsHost.indexOf(':')>=0){try{if(!(android.net.InetAddresses.parseNumericAddress(dnsHost) instanceof Inet6Address))throw new IllegalArgumentException("Resolver IPv6 tidak valid");}catch(IllegalArgumentException e){throw e;}catch(Exception e){throw new IllegalArgumentException("Resolver IPv6 tidak valid");}}
+   else hostname(dnsHost);
+   int dnsPort;try{dnsPort=Integer.parseInt(dnsPortText);}catch(Exception e){throw new IllegalArgumentException("Port resolver tidak valid");}
+   if(dnsPort<1||dnsPort>65535)throw new IllegalArgumentException("Port resolver tidak valid");
    String q=params.getOrDefault("qtype","NULL").toUpperCase(Locale.ROOT);if(!QUERY_TYPES.containsKey(q))throw new IllegalArgumentException("QTYPE tidak dikenal");
    String utls=params.getOrDefault("utls","none");if(!utls.equalsIgnoreCase("none"))throw new IllegalArgumentException("uTLS tidak dipakai pada model UDP awal");
    return new DnsProfile(id.toLowerCase(Locale.ROOT),host,port,domain,dns,q,transport,"none");

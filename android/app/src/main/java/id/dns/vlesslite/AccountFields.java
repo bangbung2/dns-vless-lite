@@ -25,10 +25,23 @@ final class AccountFields {
    return h;
   }catch(Exception e){throw new Invalid(field,"Alamat domain atau IPv4 tidak valid");}
  }
+ static String dnsHost(String input,String field){
+  String s=input==null?"":input.trim();
+  if(s.isEmpty())throw new Invalid(field,"Kolom ini wajib diisi");
+  if(s.startsWith("[")&&s.endsWith("]"))s=s.substring(1,s.length()-1);
+  if(s.indexOf(':')>=0){try{if(!(android.net.InetAddresses.parseNumericAddress(s) instanceof java.net.Inet6Address))throw new Invalid(field,"Alamat IPv6 tidak valid");}catch(Invalid e){throw e;}catch(Exception e){throw new Invalid(field,"Alamat IPv6 tidak valid");}}
+  else return host(s,field);
+  return s;
+ }
+ static String resolver(String hostText,String portText,String hostField,String portField){
+  String dh=dnsHost(hostText,hostField);
+  int p=port(portText,portField);
+  return dh.indexOf(':')>=0?"["+dh+"]:"+p:dh+":"+p;
+ }
  static Settings create(String uuid,String server,String serverPort,String domain,String dns,String dnsPort,String qtype,int mode,boolean performance){
   String id=uuid==null?"":uuid.trim();
   if(!id.matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))throw new Invalid("uuid","Isi UUID VLESS lengkap");
-  String h=host(server,"server"),zone=host(domain,"domain"),resolver=host(dns,"dns")+":"+port(dnsPort,"dnsPort");
+  String h=host(server,"server"),zone=host(domain,"domain"),resolver=resolver(dns,dnsPort,"dns","dnsPort");
   int p=port(serverPort,"serverPort");
   try{
    String uri="dnstt://"+id+"@"+h+":"+p+"?protocol=vless&domain="+URLEncoder.encode(zone,"UTF-8")+"&dns="+URLEncoder.encode(resolver,"UTF-8")+"&qtype="+qtype+"&transport=udp&utls=none";
