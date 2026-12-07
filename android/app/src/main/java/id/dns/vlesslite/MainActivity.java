@@ -7,6 +7,10 @@ import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.VpnService;
 import android.os.*;
 import android.text.InputType;
@@ -14,6 +18,10 @@ import android.text.method.PasswordTransformationMethod;
 import android.view.*;
 import android.view.inputmethod.EditorInfo;
 import android.widget.*;
+import java.io.BufferedReader;
+import java.io.FileInputStream;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
 import java.util.UUID;
 
 public final class MainActivity extends Activity {
@@ -37,7 +45,7 @@ public final class MainActivity extends Activity {
   LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(20),dp(15),dp(20),dp(10));
   ImageView logo=new ImageView(this);logo.setImageResource(id.dns.vlesslite.R.drawable.ic_dns);header.addView(logo,new LinearLayout.LayoutParams(dp(46),dp(46)));
   LinearLayout brand=column();brand.setPadding(dp(12),0,0,0);brand.addView(text("DNS VLESS",20,TEXT,true));brand.addView(text("LITE  /  UDP TUNNEL",10,MINT,true));header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-  TextView version=text("0.1.15",12,MUTED,false);header.addView(version);shell.addView(header);
+  TextView version=text("0.1.16",12,MUTED,false);header.addView(version);shell.addView(header);
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);body=column();body.setPadding(dp(20),dp(10),dp(20),dp(24));scroll.addView(body);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   if(tab==0)home();else if(tab==1)profiles();else logs();
   nav=new LinearLayout(this);nav.setPadding(dp(12),dp(8),dp(12),dp(10));nav.setBackgroundColor(CARD);
@@ -60,6 +68,7 @@ public final class MainActivity extends Activity {
   LinearLayout settings=card();settings.addView(text("PENGATURAN KONEKSI",11,MINT,true));
   resolver=addressField("1.1.1.1");resolverPort=portField();fillResolver(entry.settings.resolver,resolver,resolverPort);addressPortRow(settings,"Resolver DNS",resolver,resolverPort);
   dnsCheckButton=button("Cek DNS resolver (TXT google.com)",false,()->checkDns());settings.addView(dnsCheckButton,wide());
+  settings.addView(button("Cek DNS bawaan operator",false,()->checkOperatorDns()),wide());
   dnsCheckText=text("",13,MUTED,false);dnsCheckText.setVisibility(View.GONE);settings.addView(dnsCheckText,wide());
   settings.addView(caption("QTYPE"));qtype=spinner(Settings.TYPES);for(int i=0;i<Settings.TYPES.length;i++)if(Settings.TYPES[i].equals(entry.settings.qtype))qtype.setSelection(i);settings.addView(qtype,wide());
   LinearLayout advanced=column();advanced.setVisibility(View.GONE);
@@ -112,7 +121,7 @@ public final class MainActivity extends Activity {
  private void logs(){
   section("Log & diagnostik","Warna + label status, diperbarui otomatis");
   LinearLayout summary=card();summary.addView(text("STATUS VPN",10,BLUE,true));liveStatus=text("",16,TEXT,true);summary.addView(liveStatus,wide());sessionNotice=text("",12,MUTED,false);summary.addView(sessionNotice,wide());
-  summary.addView(button("Salin semua diagnostik",true,()->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(ClipData.newPlainText("Diagnostik VPN","DNS VLESS Lite 0.1.15\n"+TunnelService.status+"\n"+ByteUnits.forCopy(TunnelService.diagnosticText())));toast("Diagnostik disalin tanpa UUID atau tautan akun");}),wide());
+  summary.addView(button("Salin semua diagnostik",true,()->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(ClipData.newPlainText("Diagnostik VPN","DNS VLESS Lite 0.1.16\n"+TunnelService.status+"\n"+ByteUnits.forCopy(TunnelService.diagnosticText())));toast("Diagnostik disalin tanpa UUID atau tautan akun");}),wide());
   LinearLayout legend=card();legend.addView(text("ARTI WARNA",10,MUTED,true));legend.addView(text("● OK — pemeriksaan berhasil",13,MINT,false),wide());legend.addView(text("● TUNGGU / PERINGATAN — proses atau perlu diperiksa",13,AMBER,false),wide());legend.addView(text("● GAGAL — pemeriksaan atau koneksi gagal",13,RED,false),wide());legend.addView(text("● INFO — konfigurasi dan statistik",13,BLUE,false),wide());
   LinearLayout path=card();path.addView(text("PEMERIKSAAN JALUR",11,BLUE,true));pathDetails=diagnosticView();path.addView(pathDetails,wide());
   LinearLayout traffic=card();traffic.addView(text("TRAFIK TUNNEL",11,BLUE,true));traffic.addView(text("Ukuran otomatis · 1 KB = 1.024 B",11,MUTED,false),wide());trafficDetails=diagnosticView();traffic.addView(trafficDetails,wide());
@@ -206,6 +215,42 @@ public final class MainActivity extends Activity {
    });
   },"dns-check").start();
  }
+ private java.util.List<String> operatorDnsServers(){
+  java.util.List<String> out=new java.util.ArrayList<>();
+  try{ConnectivityManager cm=(ConnectivityManager)getSystemService(Context.CONNECTIVITY_SERVICE);if(cm!=null){Network n=cm.getActiveNetwork();if(n!=null){NetworkCapabilities caps=cm.getNetworkCapabilities(n);if(caps!=null){LinkProperties lp=caps.getLinkProperties();if(lp!=null)for(InetAddress a:lp.getDnsServers())if(!out.contains(a.getHostAddress()))out.add(a.getHostAddress());}}}
+  }catch(Exception ignored){}
+  if(out.isEmpty()){try{BufferedReader r=new BufferedReader(new InputStreamReader(new FileInputStream("/system/etc/resolv.conf")));String line;while((line=r.readLine())!=null){line=line.trim();if(line.startsWith("nameserver")){String ip=line.substring(line.indexOf(' ')+1).trim();if(!out.contains(ip)&&!ip.isEmpty())out.add(ip);}}r.close();}catch(Exception ignored){}}
+  return out;
+ }
+
+ private void checkOperatorDns(){
+  if(resolver==null||resolverPort==null)return;
+  java.util.List<String> dns=operatorDnsServers();
+  if(dns.isEmpty()){toast("Tidak ada DNS aktif terdeteksi di jaringan");return;}
+  LinearLayout panel=column();panel.setPadding(dp(20),dp(10),dp(20),dp(10));
+  panel.addView(text("DNS BAWAAN OPERATOR",18,TEXT,true));
+  panel.addView(text("Mendeteksi DNS dari jaringan aktif lalu cek tiap server. Ketuk untuk memilih yang mau dipakai.",12,MUTED,false));
+  LinearLayout list=column();panel.addView(list,wide());
+  final java.util.List<TextView> statusViews=new java.util.ArrayList<>();
+  final java.util.List<LinearLayout> rows=new java.util.ArrayList<>();
+  final int[] selected=new int[]{0};
+  for(int i=0;i<dns.size();i++){
+   final int idx=i;final String ip=dns.get(i);
+   LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(14),dp(12),dp(14),dp(12));row.setBackground(shape(EDGE,12));
+   row.addView(text(ip,15,TEXT,true),new LinearLayout.LayoutParams(0,-2,1));
+   TextView st=text("cek…",12,MUTED,false);row.addView(st);
+   row.setOnClickListener(v->{selected[0]=idx;for(int j=0;j<rows.size();j++)rows.get(j).setBackground(shape(j==idx?0xff1f3349:EDGE,12));});
+   list.addView(row,wide());rows.add(row);statusViews.add(st);
+  }
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("DNS bawaan operator").setView(panel).setNegativeButton("Tutup",null).setPositiveButton("Terapkan ke profil",null).create();
+  dialog.setOnShowListener(d->{dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+   if(selected[0]<0||selected[0]>=dns.size()){toast("Pilih salah satu DNS");return;}
+   String ip=dns.get(selected[0]);fillResolver(ip+":53",resolver,resolverPort);dialog.dismiss();toast("DNS operator dipilih, tekan Simpan pengaturan");
+  });});
+  dialog.show();
+  new Thread(()->{for(int i=0;i<dns.size();i++){final int idx=i;final String ip=dns.get(i);DnsCheck.Result r=DnsCheck.run(ip,53);runOnUiThread(()->{if(statusViews.size()>idx)statusViews.get(idx).setText(r.detail);});}},"dns-operator-check").start();
+ }
+
  private void startVPN(){startForegroundService(new Intent(this,TunnelService.class).setAction("start"));}
  @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==77){if(result==RESULT_OK)startVPN();else toast("Izin VPN belum diberikan");}}
  @Override protected void onResume(){super.onResume();handler.removeCallbacks(tick);handler.post(tick);}
