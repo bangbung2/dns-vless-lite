@@ -83,7 +83,7 @@ public final class MainActivity extends Activity {
   LinearLayout panel=column();panel.setPadding(dp(20),dp(10),dp(20),dp(10));
   panel.addView(text("IMPOR PROFIL",18,TEXT,true));
   panel.addView(text("Tempel blok backup hasil Export, atau tautan dnstt:// ... lalu periksa.",12,MUTED,false));
-  final EditText box=field("Tempel blok backup / tautan");box.setMinLines(5);box.setGravity(Gravity.TOP);box.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_MULTI_LINE);
+  final EditText box=field("Tempel blok backup / tautan");box.setMinLines(5);box.setGravity(Gravity.TOP);box.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
   panel.addView(box,wide());
   AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Impor profil").setView(panel).setNegativeButton("Batal",null).setPositiveButton("Impor",null).create();
   dialog.setOnShowListener(d->{dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
