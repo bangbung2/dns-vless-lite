@@ -5,7 +5,7 @@ on:
       tag:
         description: 'Release tag (contoh: v0.1.14)'
         required: false
-        default: 'v0.1.17'
+        default: 'v0.1.18'
 permissions:
   contents: write
 jobs:

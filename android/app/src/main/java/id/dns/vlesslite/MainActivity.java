@@ -18,6 +18,7 @@ import android.view.*;
 import android.view.inputmethod.EditorInfo;
 import android.widget.*;
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStreamReader;
 import java.net.InetAddress;
@@ -26,7 +27,7 @@ import java.util.UUID;
 public final class MainActivity extends Activity {
  private static final int BLUE=0xff8fc7ff,RED=0xffff9aab;
  private static final int BG=0xff0b1220,CARD=0xff141f30,EDGE=0xff263449,TEXT=0xffedf3fa,MUTED=0xff9babbe,MINT=0xff73efd0,AMBER=0xffffcb87;
- private ProfileStore store; private int tab=0; private LinearLayout shell,body,nav; private TextView liveStatus,detail,badge,pathDetails,trafficDetails,sessionNotice,keepaliveText,dnsCheckText; private Button toggle,dnsCheckButton; private EditText resolver,resolverPort; private Spinner qtype,mode; private CheckBox fast; private boolean loaded,dnsChecking;
+ private ProfileStore store; private int tab=0; private LinearLayout shell,body,nav; private TextView liveStatus,detail,badge,pathDetails,trafficDetails,sessionNotice,keepaliveText,dnsCheckText; private Button toggle,dnsCheckButton; private EditText resolver,resolverPort; private Spinner qtype,mode; private CheckBox fast; private boolean loaded,dnsChecking,updateChecking; private File pendingInstall;
  private final Handler handler=new Handler(Looper.getMainLooper());
  private final Runnable tick=new Runnable(){public void run(){updateStatus();handler.postDelayed(this,1000);}};
  @Override public void onCreate(Bundle state){super.onCreate(state);
@@ -44,7 +45,7 @@ public final class MainActivity extends Activity {
   LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(20),dp(15),dp(20),dp(10));
   ImageView logo=new ImageView(this);logo.setImageResource(id.dns.vlesslite.R.drawable.ic_dns);header.addView(logo,new LinearLayout.LayoutParams(dp(46),dp(46)));
   LinearLayout brand=column();brand.setPadding(dp(12),0,0,0);brand.addView(text("DNS VLESS",20,TEXT,true));brand.addView(text("LITE  /  UDP TUNNEL",10,MINT,true));header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-  TextView version=text("0.1.17",12,MUTED,false);header.addView(version);shell.addView(header);
+  TextView version=text("0.1.18",12,MUTED,false);header.addView(version);shell.addView(header);
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);body=column();body.setPadding(dp(20),dp(10),dp(20),dp(24));scroll.addView(body);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   if(tab==0)home();else if(tab==1)profiles();else logs();
   nav=new LinearLayout(this);nav.setPadding(dp(12),dp(8),dp(12),dp(10));nav.setBackgroundColor(CARD);
@@ -120,7 +121,8 @@ public final class MainActivity extends Activity {
  private void logs(){
   section("Log & diagnostik","Warna + label status, diperbarui otomatis");
   LinearLayout summary=card();summary.addView(text("STATUS VPN",10,BLUE,true));liveStatus=text("",16,TEXT,true);summary.addView(liveStatus,wide());sessionNotice=text("",12,MUTED,false);summary.addView(sessionNotice,wide());
-  summary.addView(button("Salin semua diagnostik",true,()->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(ClipData.newPlainText("Diagnostik VPN","DNS VLESS Lite 0.1.17\n"+TunnelService.status+"\n"+ByteUnits.forCopy(TunnelService.diagnosticText())));toast("Diagnostik disalin tanpa UUID atau tautan akun");}),wide());
+  summary.addView(button("Salin semua diagnostik",true,()->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(ClipData.newPlainText("Diagnostik VPN","DNS VLESS Lite 0.1.18\n"+TunnelService.status+"\n"+ByteUnits.forCopy(TunnelService.diagnosticText())));toast("Diagnostik disalin tanpa UUID atau tautan akun");}),wide());
+  summary.addView(button("Cek update apk",false,()->checkUpdate()),wide());
   LinearLayout legend=card();legend.addView(text("ARTI WARNA",10,MUTED,true));legend.addView(text("● OK — pemeriksaan berhasil",13,MINT,false),wide());legend.addView(text("● TUNGGU / PERINGATAN — proses atau perlu diperiksa",13,AMBER,false),wide());legend.addView(text("● GAGAL — pemeriksaan atau koneksi gagal",13,RED,false),wide());legend.addView(text("● INFO — konfigurasi dan statistik",13,BLUE,false),wide());
   LinearLayout path=card();path.addView(text("PEMERIKSAAN JALUR",11,BLUE,true));pathDetails=diagnosticView();path.addView(pathDetails,wide());
   LinearLayout traffic=card();traffic.addView(text("TRAFIK TUNNEL",11,BLUE,true));traffic.addView(text("Ukuran otomatis · 1 KB = 1.024 B",11,MUTED,false),wide());trafficDetails=diagnosticView();traffic.addView(trafficDetails,wide());
@@ -194,6 +196,35 @@ public final class MainActivity extends Activity {
  private void select(Spinner spinner,String value){for(int i=0;i<Settings.TYPES.length;i++)if(Settings.TYPES[i].equals(value)){spinner.setSelection(i);return;}}
  private void connection(){if(TunnelService.active||TunnelService.busy){startService(new Intent(this,TunnelService.class).setAction("stop"));return;}if(!loaded){toast("Penyimpanan belum terbuka");return;}if(store.current()==null){edit(null);return;}if(!saveHome())return;try{store.current().settings.save(this);Intent consent=VpnService.prepare(this);if(consent==null)startVPN();else startActivityForResult(consent,77);}catch(Exception e){toast("Tidak dapat memulai VPN; periksa profil dan izin");}}
  private void batterySettings(){try{Intent intent=new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName()));startActivity(intent);}catch(Exception e){toast("Buka Setelan HP → Aplikasi → DNS VLESS Lite → Baterai → Tanpa batasan");}}
+ private void checkUpdate(){
+  if(updateChecking){toast("Pengecekan update sedang berjalan");return;}
+  updateChecking=true;
+  final AlertDialog progress=new AlertDialog.Builder(this).setTitle("Memeriksa update").setMessage("Menanyakan rilis terbaru…").setCancelable(false).create();
+  progress.show();
+  AppUpdater.check(this,new AppUpdater.Listener(){
+   @Override public void onLatest(String version,String url){progress.dismiss();updateChecking=false;
+    new AlertDialog.Builder(MainActivity.this).setTitle("Update tersedia").setMessage("Versi baru "+version+" tersedia. Unduh dan pasang langsung dari apk ini.").setNegativeButton("Nanti",null).setPositiveButton("Unduh & pasang",(d,w)->downloadUpdate(version,url)).show();
+   }
+   @Override public void onSame(String version){progress.dismiss();updateChecking=false;toast("Apk sudah versi terbaru ("+version+")");}
+   @Override public void onError(String message){progress.dismiss();updateChecking=false;toast(message);}
+  });
+ }
+ private void downloadUpdate(String version,String url){
+  final File target=AppUpdater.targetFile(this);
+  final AlertDialog progress=new AlertDialog.Builder(this).setTitle("Unduh update "+version).setMessage("Mengunduh apk… 0%").setCancelable(false).create();
+  progress.show();
+  AppUpdater.download(this,url,target,percent->runOnUiThread(()->{if(percent>=0&&progress.isShowing())progress.setMessage("Mengunduh apk… "+percent+"%");}),()->{
+   progress.dismiss();
+   try{
+    if(Build.VERSION.SDK_INT>=26&&checkSelfPermission(Manifest.permission.REQUEST_INSTALL_PACKAGES)!=PackageManager.PERMISSION_GRANTED){pendingInstall=target;requestPermissions(new String[]{Manifest.permission.REQUEST_INSTALL_PACKAGES},91);return;}
+    AppUpdater.install(this,target);
+   }catch(Exception e){toast("Unduhan selesai, tapi gagal membuka instalasi: "+e.getMessage());}
+  },()->{progress.dismiss();toast("Gagal mengunduh update. Periksa koneksi lalu coba lagi.");});
+ }
+ @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
+  if(requestCode==91&&grantResults.length>0&&grantResults[0]==PackageManager.PERMISSION_GRANTED&&pendingInstall!=null){File target=pendingInstall;pendingInstall=null;try{AppUpdater.install(this,target);}catch(Exception e){toast("Gagal membuka instalasi: "+e.getMessage());}}
+  else if(requestCode==91){toast("Izin instalasi diperlukan untuk memakai update. Bisa diaktifkan di Setelan → Aplikasi → DNS VLESS Lite.");}
+ }
  private void checkDns(){
   if(dnsChecking){toast("Cek DNS sedang berjalan");return;}
   if(resolver==null||resolverPort==null)return;
