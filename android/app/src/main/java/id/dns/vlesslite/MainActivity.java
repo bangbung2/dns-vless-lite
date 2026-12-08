@@ -46,7 +46,7 @@ public final class MainActivity extends Activity {
   LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(20),dp(15),dp(20),dp(10));
   ImageView logo=new ImageView(this);logo.setImageResource(id.dns.vlesslite.R.drawable.ic_dns);header.addView(logo,new LinearLayout.LayoutParams(dp(46),dp(46)));
   LinearLayout brand=column();brand.setPadding(dp(12),0,0,0);brand.addView(text("DNS VLESS",20,TEXT,true));brand.addView(text("LITE  /  UDP TUNNEL",10,MINT,true));header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-  TextView version=text("0.1.21",12,MUTED,false);header.addView(version);shell.addView(header);
+  TextView version=text("0.1.22",12,MUTED,false);header.addView(version);shell.addView(header);
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);body=column();body.setPadding(dp(20),dp(10),dp(20),dp(24));scroll.addView(body);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   if(tab==0)home();else if(tab==1)profiles();else logs();
   nav=new LinearLayout(this);nav.setPadding(dp(12),dp(8),dp(12),dp(10));nav.setBackgroundColor(CARD);
@@ -93,15 +93,19 @@ public final class MainActivity extends Activity {
  private void importProfile(){
   LinearLayout panel=column();panel.setPadding(dp(20),dp(10),dp(20),dp(10));
   panel.addView(text("IMPOR PROFIL",18,TEXT,true));
-  panel.addView(text("Tempel blok backup hasil Export, atau tautan dnstt:// ... lalu periksa.",12,MUTED,false));
-  final EditText box=field("Tempel blok backup / tautan");box.setMinLines(5);box.setGravity(Gravity.TOP);box.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+  panel.addView(text("Tempel blok backup hasil Export, tautan dnstt://, atau konfigurasi JSON Xray ... lalu periksa.",12,MUTED,false));
+  final EditText box=field("Tempel blok backup / tautan / JSON");box.setMinLines(5);box.setGravity(Gravity.TOP);box.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
   panel.addView(box,wide());
   AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Impor profil").setView(panel).setNegativeButton("Batal",null).setPositiveButton("Impor",null).create();
   dialog.setOnShowListener(d->{dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
    String raw=box.getText().toString().trim();
-   if(raw.isEmpty()){box.setError("Tempel blok backup atau tautan dulu");box.requestFocus();return;}
+   if(raw.isEmpty()){box.setError("Tempel blok backup, tautan, atau JSON dulu");box.requestFocus();return;}
    try{
     String link=lineValue(raw,"Tautan");
+    if(link==null){
+     if(raw.trim().startsWith("{")){link=DnsProfile.linkFromXrayJson(raw);}
+     else{int idx2=raw.indexOf("dnstt://");if(idx2>=0){int end=raw.length();for(int i=idx2;i<raw.length();i++){char ch=raw.charAt(i);if(ch==' '||ch=='\t'||ch=='\n'){end=i;break;}}link=raw.substring(idx2,end);}}
+    }
     if(link==null){int idx=raw.indexOf("dnstt://");if(idx>=0){int end=raw.length();for(int i=idx;i<raw.length();i++){char ch=raw.charAt(i);if(ch==' '||ch=='\t'||ch=='\n'){end=i;break;}}link=raw.substring(idx,end);}}
     if(link==null||link.trim().isEmpty())throw new IllegalArgumentException("Tidak ada tautan dnstt di teks");
     link=Settings.normalize(link.trim());
@@ -123,7 +127,7 @@ public final class MainActivity extends Activity {
  private void logs(){
   section("Log & diagnostik","Warna + label status, diperbarui otomatis");
   LinearLayout summary=card();summary.addView(text("STATUS VPN",10,BLUE,true));liveStatus=text("",16,TEXT,true);summary.addView(liveStatus,wide());sessionNotice=text("",12,MUTED,false);summary.addView(sessionNotice,wide());
-  summary.addView(button("Salin semua diagnostik",true,()->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(ClipData.newPlainText("Diagnostik VPN","DNS VLESS Lite 0.1.21\n"+TunnelService.status+"\n"+ByteUnits.forCopy(TunnelService.diagnosticText())));toast("Diagnostik disalin tanpa UUID atau tautan akun");}),wide());
+  summary.addView(button("Salin semua diagnostik",true,()->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(ClipData.newPlainText("Diagnostik VPN","DNS VLESS Lite 0.1.22\n"+TunnelService.status+"\n"+ByteUnits.forCopy(TunnelService.diagnosticText())));toast("Diagnostik disalin tanpa UUID atau tautan akun");}),wide());
   summary.addView(button("Cek update apk",false,()->checkUpdate()),wide());
   LinearLayout legend=card();legend.addView(text("ARTI WARNA",10,MUTED,true));legend.addView(text("● OK — pemeriksaan berhasil",13,MINT,false),wide());legend.addView(text("● TUNGGU / PERINGATAN — proses atau perlu diperiksa",13,AMBER,false),wide());legend.addView(text("● GAGAL — pemeriksaan atau koneksi gagal",13,RED,false),wide());legend.addView(text("● INFO — konfigurasi dan statistik",13,BLUE,false),wide());
   LinearLayout path=card();path.addView(text("PEMERIKSAAN JALUR",11,BLUE,true));pathDetails=diagnosticView();path.addView(pathDetails,wide());

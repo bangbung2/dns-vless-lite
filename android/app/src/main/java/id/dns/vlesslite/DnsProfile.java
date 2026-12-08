@@ -55,4 +55,32 @@ public final class DnsProfile {
  public int queryTypeCode(){return QUERY_TYPES.get(qtype);}
  public DnsProfile withQueryType(String type){String q=type.toUpperCase(Locale.ROOT);if(!QUERY_TYPES.containsKey(q))throw new IllegalArgumentException("QTYPE tidak dikenal");return new DnsProfile(uuid,host,port,domain,resolver,q,transport,utls);}
  @Override public String toString(){return "DnsProfile{protocol=VLESS,transport="+transport+",qtype="+qtype+",credentials=hidden}";}
+ /** Strip markdown link syntax [text](url) -> text, for Xray JSON fields. */
+ static String stripMd(String s){if(s==null||s.isEmpty())return s;return s.replaceAll("\\[([^\\]]+)\\]\\([^)]*\\)","$1").trim();}
+ /** Parse a Xray JSON config and build the dnstt:// link from the vless+dnstt outbound. */
+ public static String linkFromXrayJson(String raw){
+  try{
+   org.json.JSONObject cfg=new org.json.JSONObject(raw);
+   org.json.JSONArray outs=cfg.optJSONArray("outbounds");if(outs==null||outs.length()==0)throw new IllegalArgumentException("Tidak ada outbound");
+   org.json.JSONObject ob=null;for(int i=0;i<outs.length();i++){org.json.JSONObject o=outs.getJSONObject(i);if("vless".equalsIgnoreCase(o.optString("protocol",""))){ob=o;break;}}if(ob==null)ob=outs.getJSONObject(0);
+   org.json.JSONArray vnext=ob.optJSONObject("settings").optJSONArray("vnext");if(vnext==null||vnext.length()==0)throw new IllegalArgumentException("Tidak ada vnext");
+   org.json.JSONObject srv=vnext.getJSONObject(0);
+   String addr=stripMd(srv.optString("address",""));int port=srv.optInt("port",53);
+   String uid=srv.optJSONArray("users").getJSONObject(0).optString("id","");
+   if(!uid.matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))throw new IllegalArgumentException("ID VLESS harus UUID");
+   org.json.JSONObject st=ob.optJSONObject("streamSettings");if(st==null)throw new IllegalArgumentException("Tidak ada streamSettings");
+   if(!"dnstt".equalsIgnoreCase(st.optString("network","")))throw new IllegalArgumentException("Transport harus dnstt");
+   org.json.JSONObject dt=st.optJSONObject("dnsttSettings");if(dt==null)throw new IllegalArgumentException("Tidak ada dnsttSettings");
+   String domain=stripMd(dt.optString("domain",""));String server=dt.optString("server","1.1.1.1:53");
+   String qtype=dt.optString("qtype","NULL").toUpperCase(Locale.ROOT);String transport=dt.optString("transport","udp").toLowerCase(Locale.ROOT);String utls=dt.optString("utls","none");
+   if(!QUERY_TYPES.containsKey(qtype))throw new IllegalArgumentException("QTYPE tidak dikenal: "+qtype);
+   if(!"udp".equals(transport))throw new IllegalArgumentException("Transport ini belum divalidasi");
+   String frag=stripMd(ob.optString("tag","")).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]+","-").replaceAll("^-+|-+$","");if(frag.length()>32)frag=frag.substring(0,32);if(frag.isEmpty())frag="DNSTT";
+   StringBuilder b=new StringBuilder();b.append("dnstt://").append(uid).append("@").append(addr).append(":").append(port)
+    .append("?protocol=vless&domain=").append(java.net.URLEncoder.encode(domain,"UTF-8"))
+    .append("&dns=").append(java.net.URLEncoder.encode(server,"UTF-8"))
+    .append("&qtype=").append(qtype).append("&transport=").append(transport).append("&utls=").append(utls).append("#").append(frag);
+   return b.toString();
+  }catch(IllegalArgumentException e){throw e;}catch(Exception e){throw new IllegalArgumentException("Format JSON Xray tidak valid: "+(e.getMessage()==null?"periksa tempelan":e.getMessage()));}
+ }
 }
