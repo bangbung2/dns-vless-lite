@@ -5,19 +5,37 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 import javax.net.ssl.*;
 
-/** Periodic application-level HTTPS traffic through the active VPN, not ICMP. */
+/**
+ * Application-level HTTPS check through the active VPN, not ICMP.
+ * Probes are skipped while TUN receive bytes are changing so active transfers
+ * are not slowed (measured cost of one probe: about 1-3 Mbps); a probe runs
+ * only after RX has been quiet for the stall window — idle or no connection.
+ */
 final class KeepAliveWorker implements Closeable {
  static final class Result {final long millis;final int code;Result(long ms,int c){millis=ms;code=c;}}
  interface Probe extends Closeable {Result run()throws Exception;}
  interface Listener {void update(String text);}
  private final ScheduledExecutorService scheduler=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"vpn-keepalive");t.setDaemon(true);return t;});
- private final Probe probe;private final Listener listener;private final long initial,delay;
- private boolean started,closed;private long ok,failed;
- KeepAliveWorker(Listener listener){this(new HttpsProbe(),listener,5000,30000);}
- KeepAliveWorker(Probe probe,Listener listener,long initial,long delay){if(delay<1||initial<0)throw new IllegalArgumentException();this.probe=probe;this.listener=listener;this.initial=initial;this.delay=delay;}
+ private final Probe probe;private final Listener listener;private final long initial,delay,stallNanos;
+ private boolean started,closed;private long ok,failed,lastRx,lastRxChange;
+ KeepAliveWorker(Listener listener){this(new HttpsProbe(),listener,5000,30000,10000);}
+ KeepAliveWorker(Probe probe,Listener listener,long initial,long delay){this(probe,listener,initial,delay,0);}
+ KeepAliveWorker(Probe probe,Listener listener,long initial,long delay,long stall){
+  if(delay<1||initial<0||stall<0)throw new IllegalArgumentException();
+  this.probe=probe;this.listener=listener;this.initial=initial;this.delay=delay;this.stallNanos=TimeUnit.MILLISECONDS.toNanos(stall);
+  lastRxChange=System.nanoTime()-stallNanos;
+ }
  synchronized void start(){if(closed||started)return;started=true;publish("Keepalive HTTPS: menunggu tes pertama");scheduler.scheduleWithFixedDelay(this::tick,initial,delay,TimeUnit.MILLISECONDS);}
+ /** Feed current TUN receive bytes; only changes count as traffic. */
+ synchronized void traffic(long rxBytes){
+  if(closed)return;
+  if(rxBytes!=lastRx){lastRx=rxBytes;lastRxChange=System.nanoTime();}
+ }
  private void tick(){
-  synchronized(this){if(closed)return;}
+  synchronized(this){
+   if(closed)return;
+   if(stallNanos>0&&System.nanoTime()-lastRxChange<stallNanos){publish("Keepalive HTTPS: dilewati · trafik berjalan");return;}
+  }
   String text;
   try{Result r=probe.run();synchronized(this){if(closed)return;if(r.code>=200&&r.code<400)ok++;else failed++;text="Keepalive HTTPS: HTTP "+r.code+" (TLS valid) · "+r.millis+" ms · berhasil "+ok+" / gagal "+failed;}}
   catch(Exception e){synchronized(this){if(closed)return;failed++;String reason=e instanceof SocketTimeoutException?"timeout":e instanceof SSLException?"TLS gagal":"koneksi gagal";text="Keepalive HTTPS: "+reason+" · berhasil "+ok+" / gagal "+failed;}}
