@@ -68,7 +68,7 @@ final class PathDiagnostics implements Closeable {
    }catch(Exception e){if(!closed)vpn=vpnPhase+": "+failure(e);}finally{release(c);}
   });
  }
- private static int skip(byte[] b,int p,int size)throws IOException{
+ static int skip(byte[] b,int p,int size)throws IOException{
   for(int i=0;i<128;i++){if(p>=size)throw new IOException();int n=b[p++]&255;if(n==0)return p;if((n&192)==192){if(p>=size)throw new IOException();return p+1;}if(n>63||p+n>size)throw new IOException();p+=n;}throw new IOException();
  }
  public void close(){closed=true;synchronized(sockets){for(Closeable c:sockets)try{c.close();}catch(IOException ignored){}sockets.clear();}pool.shutdownNow();}

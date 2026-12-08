@@ -28,7 +28,7 @@ func Serve(t *Tunnel, c Config, emit func(any)) error {
 	go func() { <-t.closed; listener.Close() }()
 	var tcp, dnsOK, fail, drop, tx, rx, filtered, ipv6Rejected atomic.Int64
 	var udpStats udpCounters
-	udpSlots := make(chan struct{}, 64)
+	udpSlots := make(chan struct{}, 256)
 	var mu sync.Mutex
 	clients := map[net.Conn]bool{}
 	defer func() {
@@ -38,7 +38,7 @@ func Serve(t *Tunnel, c Config, emit func(any)) error {
 			c.Close()
 		}
 	}()
-	slots := make(chan struct{}, 48)
+	slots := make(chan struct{}, 256)
 	go func() {
 		ticker := time.NewTicker(2 * time.Second)
 		defer ticker.Stop()
@@ -241,7 +241,7 @@ func udpRelay(control net.Conn, t *Tunnel, ok, fail, drop, filtered, ipv6Rejecte
 	control.Write([]byte{5, 0, 0, 1, 127, 0, 0, 1, byte(p >> 8), byte(p)})
 	control.SetDeadline(time.Time{})
 	go func() { io.Copy(io.Discard, control); relay.Close() }()
-	limit := make(chan struct{}, 12)
+	limit := make(chan struct{}, 64)
 	buf := make([]byte, 65535)
 	var peer *net.UDPAddr
 	for {
