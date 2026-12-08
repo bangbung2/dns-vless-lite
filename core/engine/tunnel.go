@@ -101,11 +101,11 @@ func New(c Config) (*Tunnel, error) {
 	}
 	conn.SetStreamMode(true)
 	conn.SetNoDelay(0, 20, 0, 1)
-	window := 64
-	if c.Performance {
-		window = 512
-	}
-	conn.SetWindowSize(window, window)
+  window := 256
+  if c.Performance {
+   window = 2048
+  }
+  conn.SetWindowSize(window, window)
 	conn.SetACKNoDelay(true)
 	conn.SetMtu(mtu)
 	cfg := smux.DefaultConfig()
