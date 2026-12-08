@@ -21,7 +21,7 @@ public final class TunnelService extends VpnService {
  private volatile PathDiagnostics pathDiagnostics;
  private volatile KeepAliveWorker keepAlive;
  private PowerManager.WakeLock cpuLock;private long cpuRenewed;
- public static volatile String keepaliveStatus="Keepalive TCP: nonaktif",cpuStatus="CPU keepalive: nonaktif";
+ public static volatile String keepaliveStatus="Keepalive DNS: nonaktif",cpuStatus="CPU keepalive: nonaktif";
  public static volatile String resolverUsed="belum ada";
  private static volatile PathDiagnostics shownDiagnostics;
  public static volatile String adapterStats="";
@@ -40,7 +40,7 @@ public final class TunnelService extends VpnService {
  @Override public void onCreate(){super.onCreate();connectivity=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);}
  @Override public int onStartCommand(Intent intent,int flags,int startId){
   if(intent==null||"stop".equals(intent.getAction())){requestStop("Terputus");return START_NOT_STICKY;}
-  if(busy||active)return START_NOT_STICKY;busy=true;cancelled=false;status="Menyiapkan VPN uji…";diagnostics="Memulai inti DNS/VLESS…";keepaliveStatus="Keepalive TCP: menunggu VPN aktif";cpuStatus="CPU keepalive: menunggu VPN aktif";
+  if(busy||active)return START_NOT_STICKY;busy=true;cancelled=false;status="Menyiapkan VPN uji…";diagnostics="Memulai inti DNS/VLESS…";keepaliveStatus="Keepalive DNS: menunggu VPN aktif";cpuStatus="CPU keepalive: menunggu VPN aktif";
   try{foreground();}catch(Exception e){busy=false;status="Gagal memulai notifikasi VPN";stopSelf();return START_NOT_STICKY;}
   startTunnel();return START_NOT_STICKY;}
   private void startTunnel(){worker.execute(()->{try{
@@ -90,11 +90,11 @@ public final class TunnelService extends VpnService {
   if(callback!=null){try{connectivity.unregisterNetworkCallback(callback);}catch(Exception ignored){}callback=null;}
   new File(getFilesDir(),"tunnel.yml").delete();
   active=false;busy=false;connectStartMs=0;
-  cancelled=false;busy=true;status="Menyiapkan VPN uji…";diagnostics="Memulai inti DNS/VLESS…";keepaliveStatus="Keepalive TCP: menunggu VPN aktif";cpuStatus="CPU keepalive: menunggu VPN aktif";
+  cancelled=false;busy=true;status="Menyiapkan VPN uji…";diagnostics="Memulai inti DNS/VLESS…";keepaliveStatus="Keepalive DNS: menunggu VPN aktif";cpuStatus="CPU keepalive: menunggu VPN aktif";
   restarting=false;
   startTunnel();
  }
- private synchronized void stopKeepAlive(){KeepAliveWorker k=keepAlive;keepAlive=null;if(k!=null)k.close();DnsCheck.protector=null;keepaliveStatus="Keepalive TCP: nonaktif";if(cpuLock!=null){try{if(cpuLock.isHeld())cpuLock.release();}catch(RuntimeException ignored){}cpuLock=null;}cpuStatus="CPU keepalive: nonaktif";}
+ private synchronized void stopKeepAlive(){KeepAliveWorker k=keepAlive;keepAlive=null;if(k!=null)k.close();DnsCheck.protector=null;keepaliveStatus="Keepalive DNS: nonaktif";if(cpuLock!=null){try{if(cpuLock.isHeld())cpuLock.release();}catch(RuntimeException ignored){}cpuLock=null;}cpuStatus="CPU keepalive: nonaktif";}
  private void checkCancelled()throws IOException{if(cancelled)throw new IOException("Dibatalkan");}
  private static String safe(Throwable e){if(e instanceof IOException){String m=e.getMessage();if(m!=null&&(m.startsWith("Izin VPN")||m.startsWith("Inti DNS")||m.startsWith("Adapter VPN")||m.startsWith("Matikan VPN")||m.startsWith("Proteksi soket")))return m;}return "Gagal memulai VPN. Periksa profil, resolver, dan izin VPN.";}
  private void foreground(){NotificationManager m=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);m.createNotificationChannel(new NotificationChannel("vpn","VPN uji",NotificationManager.IMPORTANCE_LOW));PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,TunnelService.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);Notification n=new Notification.Builder(this,"vpn").setSmallIcon(R.drawable.ic_vpn_status).setContentTitle("DNS VLESS Lite").setContentText("DNS UDP · Ping seperlunya").setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"Putuskan",stop).build()).build();if(Build.VERSION.SDK_INT>=34)startForeground(1,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED);else startForeground(1,n);}

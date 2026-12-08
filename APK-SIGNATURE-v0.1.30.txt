@@ -1,0 +1,6 @@
+APK Signature Fingerprint — v0.1.30
+Signer certificate SHA-256: daed2fe25d568e979f6e29e9d36001fbb2cecf8b51451cebdb9fc2a8b9b9f13f
+Signer public key SHA-256:   c044930346f18bd6bfe0aa1936833d999dd6bf0878a3af5eec6ce0bc3df32ebf
+Keystore alias: dns-vless-lite (JKS, RSA 3072)
+Signature schemes: v2 + v3 (v1 disabled)
+Sama dengan rilis sebelumnya -> update langsung dari v0.1.29
