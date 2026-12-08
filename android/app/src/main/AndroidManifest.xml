@@ -8,7 +8,7 @@
  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
  <application android:theme="@android:style/Theme.Material.NoActionBar" android:label="DNS VLESS Lite" android:icon="@drawable/ic_dns" android:extractNativeLibs="true" android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="false" android:supportsRtl="true">
   <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
-  <provider android:name=".UpdateProvider" android:authorities="id.dns.vlesslite.update" android:exported="false" android:grantUriPermissions="true"/>
+  <provider android:name="androidx.core.content.FileProvider" android:authorities="id.dns.vlesslite.fileprovider" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths"/></provider>
   <!-- VPN consent via VpnService.prepare grants systemExempted eligibility. No alarm permission needed.
        https://developer.android.com/develop/background-work/services/fgs/service-types#system-exempted -->
   <service tools:ignore="ForegroundServicePermission" android:name=".TunnelService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false" android:foregroundServiceType="systemExempted"><intent-filter><action android:name="android.net.VpnService"/></intent-filter><meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false"/></service>

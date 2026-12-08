@@ -18,7 +18,7 @@ final class KeepAliveWorker implements Closeable {
  private final ScheduledExecutorService scheduler=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"vpn-keepalive");t.setDaemon(true);return t;});
  private final Probe probe;private final Listener listener;private final long initial,delay,stallNanos;
  private boolean started,closed;private long ok,failed,lastRx,lastRxChange;
- KeepAliveWorker(Listener listener){this(new HttpsProbe(),listener,5000,30000,10000);}
+ KeepAliveWorker(Listener listener){this(new HttpsProbe(),listener,10000,60000,120000);}
  KeepAliveWorker(Probe probe,Listener listener,long initial,long delay){this(probe,listener,initial,delay,0);}
  KeepAliveWorker(Probe probe,Listener listener,long initial,long delay,long stall){
   if(delay<1||initial<0||stall<0)throw new IllegalArgumentException();

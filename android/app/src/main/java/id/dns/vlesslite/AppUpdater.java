@@ -67,7 +67,7 @@ final class AppUpdater {
  }
  static void install(Activity a,File apk){
   try{
-   Uri uri=Uri.parse("content://id.dns.vlesslite.update/"+apk.getName());
+   Uri uri=androidx.core.content.FileProvider.getUriForFile(a,"id.dns.vlesslite.fileprovider",apk);
    Intent i=new Intent(Intent.ACTION_VIEW);
    i.setDataAndType(uri,"application/vnd.android.package-archive");
    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
