@@ -14,10 +14,10 @@ import javax.net.ssl.*;
 final class KeepAliveWorker implements Closeable {
  static final class Result {final long millis;final int code;Result(long ms,int c){millis=ms;code=c;}}
  interface Probe extends Closeable {Result run()throws Exception;}
- interface Listener {void update(String text);}
+ interface Listener {void update(String text);void restart();}
  private final ScheduledExecutorService scheduler=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"vpn-keepalive");t.setDaemon(true);return t;});
  private final Probe probe;private final Listener listener;private final long initial,delay,stallNanos;
- private boolean started,closed;private long ok,failed,lastRx,lastRxChange;
+ private boolean started,closed;private long ok,failed,lastRx,lastRxChange;private int failStreak;
  KeepAliveWorker(Listener listener){this(new TcpProbe(),listener,10000,60000,120000);}
  KeepAliveWorker(Probe probe,Listener listener,long initial,long delay){this(probe,listener,initial,delay,0);}
  KeepAliveWorker(Probe probe,Listener listener,long initial,long delay,long stall){
@@ -25,7 +25,7 @@ final class KeepAliveWorker implements Closeable {
   this.probe=probe;this.listener=listener;this.initial=initial;this.delay=delay;this.stallNanos=TimeUnit.MILLISECONDS.toNanos(stall);
   lastRxChange=System.nanoTime()-stallNanos;
  }
- synchronized void start(){if(closed||started)return;started=true;publish("Keepalive HTTPS: menunggu tes pertama");scheduler.scheduleWithFixedDelay(this::tick,initial,delay,TimeUnit.MILLISECONDS);}
+ synchronized void start(){if(closed||started)return;started=true;publish("Keepalive TCP: menunggu tes pertama");scheduler.scheduleWithFixedDelay(this::tick,initial,delay,TimeUnit.MILLISECONDS);}
  /** Feed current TUN receive bytes; only changes count as traffic. */
  synchronized void traffic(long rxBytes){
   if(closed)return;
@@ -34,12 +34,12 @@ final class KeepAliveWorker implements Closeable {
  private void tick(){
   synchronized(this){
    if(closed)return;
-   if(stallNanos>0&&System.nanoTime()-lastRxChange<stallNanos){publish("Keepalive HTTPS: dilewati · trafik berjalan");return;}
+   if(stallNanos>0&&System.nanoTime()-lastRxChange<stallNanos){publish("Keepalive TCP: dilewati · trafik berjalan");return;}
   }
-  String text;
-  try{Result r=probe.run();synchronized(this){if(closed)return;if(r.code>=200&&r.code<400)ok++;else failed++;text="Keepalive HTTPS: HTTP "+r.code+" (TLS valid) · "+r.millis+" ms · berhasil "+ok+" / gagal "+failed;}}
-  catch(Exception e){synchronized(this){if(closed)return;failed++;String reason=e instanceof SocketTimeoutException?"timeout":e instanceof SSLException?"TLS gagal":"koneksi gagal";text="Keepalive HTTPS: "+reason+" · berhasil "+ok+" / gagal "+failed;}}
-  synchronized(this){if(!closed)publish(text);}
+  String text;boolean restart=false;
+  try{Result r=probe.run();synchronized(this){if(closed)return;if(r.code>=200&&r.code<400){ok++;failStreak=0;text="Keepalive TCP: OK · "+r.millis+" ms · berhasil "+ok+" / gagal "+failed;}else{failed++;failStreak++;text="Keepalive TCP: HTTP "+r.code+" · berhasil "+ok+" / gagal "+failed;}}}
+  catch(Exception e){synchronized(this){if(closed)return;failed++;failStreak++;String reason=e instanceof SocketTimeoutException?"timeout":(e instanceof java.net.ConnectException?"koneksi ditolak":"koneksi gagal");text="Keepalive TCP: "+reason+" · berhasil "+ok+" / gagal "+failed;restart=failStreak>=2;}}
+  synchronized(this){if(!closed){publish(text);if(restart)try{listener.restart();}catch(RuntimeException ignored){}}}
  }
  private void publish(String text){try{listener.update(text);}catch(RuntimeException ignored){}}
  @Override public synchronized void close(){if(closed)return;closed=true;scheduler.shutdownNow();try{probe.close();}catch(IOException ignored){}}

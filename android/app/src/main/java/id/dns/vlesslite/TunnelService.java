@@ -17,11 +17,11 @@ public final class TunnelService extends VpnService {
  public static volatile boolean busy,active;
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private final Handler handler=new Handler(Looper.getMainLooper());
- private volatile boolean cancelled;private volatile ParcelFileDescriptor tun;private volatile long connectStartMs;private volatile Process process;private volatile ResolverRelay relay;
+ private volatile boolean cancelled;private volatile boolean restarting;private volatile ParcelFileDescriptor tun;private volatile long connectStartMs;private volatile Process process;private volatile ResolverRelay relay;
  private volatile PathDiagnostics pathDiagnostics;
  private volatile KeepAliveWorker keepAlive;
  private PowerManager.WakeLock cpuLock;private long cpuRenewed;
- public static volatile String keepaliveStatus="Keepalive HTTPS: nonaktif",cpuStatus="CPU keepalive: nonaktif";
+ public static volatile String keepaliveStatus="Keepalive TCP: nonaktif",cpuStatus="CPU keepalive: nonaktif";
  public static volatile String resolverUsed="belum ada";
  private static volatile PathDiagnostics shownDiagnostics;
  public static volatile String adapterStats="";
@@ -40,9 +40,10 @@ public final class TunnelService extends VpnService {
  @Override public void onCreate(){super.onCreate();connectivity=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);}
  @Override public int onStartCommand(Intent intent,int flags,int startId){
   if(intent==null||"stop".equals(intent.getAction())){requestStop("Terputus");return START_NOT_STICKY;}
-  if(busy||active)return START_NOT_STICKY;busy=true;cancelled=false;status="Menyiapkan VPN uji…";diagnostics="Memulai inti DNS/VLESS…";keepaliveStatus="Keepalive HTTPS: menunggu VPN aktif";cpuStatus="CPU keepalive: menunggu VPN aktif";
+  if(busy||active)return START_NOT_STICKY;busy=true;cancelled=false;status="Menyiapkan VPN uji…";diagnostics="Memulai inti DNS/VLESS…";keepaliveStatus="Keepalive TCP: menunggu VPN aktif";cpuStatus="CPU keepalive: menunggu VPN aktif";
   try{foreground();}catch(Exception e){busy=false;status="Gagal memulai notifikasi VPN";stopSelf();return START_NOT_STICKY;}
-  worker.execute(()->{try{
+  startTunnel();return START_NOT_STICKY;}
+  private void startTunnel(){worker.execute(()->{try{
    Settings cfg=Settings.load(this);resolverUsed=cfg.resolver;shownDiagnostics=null;adapterStats="";Network network=connectivity.getActiveNetwork();NetworkCapabilities caps=network==null?null:connectivity.getNetworkCapabilities(network);
    if(caps==null||caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN))throw new IOException("Matikan VPN lain dahulu");
    relay=new ResolverRelay(this,network,cfg.resolver,cfg.performance);relay.start();checkCancelled();
@@ -67,8 +68,8 @@ public final class TunnelService extends VpnService {
    connectivity.registerNetworkCallback(new NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(),callback);
    pathDiagnostics=new PathDiagnostics(cfg.resolver);shownDiagnostics=pathDiagnostics;pathDiagnostics.start(port[0],password);
    DnsCheck.protector=socket->{try{protect(socket);}catch(Exception e){throw new RuntimeException(e);}};
-   active=true;connectStartMs=System.currentTimeMillis();busy=false;refreshCpuLock();keepAlive=new KeepAliveWorker(text->keepaliveStatus=text);keepAlive.start();if(status.startsWith("Menyiapkan"))status="VPN uji aktif · "+cfg.qtype+" · memeriksa HTTPS…";handler.post(this::monitor);
-  }catch(Throwable e){String reason=cancelled?"Terputus":safe(e);cleanup();status=reason;handler.post(()->{stopForeground(true);stopSelf();});}});return START_NOT_STICKY;
+   active=true;connectStartMs=System.currentTimeMillis();busy=false;refreshCpuLock();keepAlive=new KeepAliveWorker(new KeepAliveWorker.Listener(){public void update(String t){keepaliveStatus=t;}public void restart(){restartTunnel();}});keepAlive.start();if(status.startsWith("Menyiapkan"))status="VPN uji aktif · "+cfg.qtype+" · memeriksa HTTPS…";handler.post(this::monitor);
+  }catch(Throwable e){String reason=cancelled?"Terputus":safe(e);cleanup();status=reason;handler.post(()->{stopForeground(true);stopSelf();});}});
  }
  private synchronized void refreshCpuLock(){
   if(cancelled||!active)return;
@@ -77,11 +78,27 @@ public final class TunnelService extends VpnService {
    if(cpuLock.isHeld())cpuLock.release();cpuLock.acquire(600000L);cpuRenewed=now;cpuStatus="CPU keepalive: aktif (selama VPN)";
   }catch(RuntimeException e){cpuStatus="CPU keepalive: gagal; periksa pengaturan baterai";}
  }
- private synchronized void stopKeepAlive(){KeepAliveWorker k=keepAlive;keepAlive=null;if(k!=null)k.close();DnsCheck.protector=null;keepaliveStatus="Keepalive HTTPS: nonaktif";if(cpuLock!=null){try{if(cpuLock.isHeld())cpuLock.release();}catch(RuntimeException ignored){}cpuLock=null;}cpuStatus="CPU keepalive: nonaktif";}
+ private synchronized void restartTunnel(){
+  if(!active||busy||cancelled||restarting)return;
+  restarting=true;
+  status="Memulai ulang tunnel…";
+  cancelled=true;
+  stopKeepAlive();closeTun();
+  ResolverRelay r=relay;relay=null;if(r!=null)r.close();
+  Process p=process;process=null;if(p!=null){p.destroy();try{if(!p.waitFor(1,TimeUnit.SECONDS))p.destroyForcibly();}catch(InterruptedException e){Thread.currentThread().interrupt();}}
+  if(adapter!=null){adapter.TProxyStopService();adapter=null;}
+  if(callback!=null){try{connectivity.unregisterNetworkCallback(callback);}catch(Exception ignored){}callback=null;}
+  new File(getFilesDir(),"tunnel.yml").delete();
+  active=false;busy=false;connectStartMs=0;
+  cancelled=false;busy=true;status="Menyiapkan VPN uji…";diagnostics="Memulai inti DNS/VLESS…";keepaliveStatus="Keepalive TCP: menunggu VPN aktif";cpuStatus="CPU keepalive: menunggu VPN aktif";
+  restarting=false;
+  startTunnel();
+ }
+ private synchronized void stopKeepAlive(){KeepAliveWorker k=keepAlive;keepAlive=null;if(k!=null)k.close();DnsCheck.protector=null;keepaliveStatus="Keepalive TCP: nonaktif";if(cpuLock!=null){try{if(cpuLock.isHeld())cpuLock.release();}catch(RuntimeException ignored){}cpuLock=null;}cpuStatus="CPU keepalive: nonaktif";}
  private void checkCancelled()throws IOException{if(cancelled)throw new IOException("Dibatalkan");}
  private static String safe(Throwable e){if(e instanceof IOException){String m=e.getMessage();if(m!=null&&(m.startsWith("Izin VPN")||m.startsWith("Inti DNS")||m.startsWith("Adapter VPN")||m.startsWith("Matikan VPN")||m.startsWith("Proteksi soket")))return m;}return "Gagal memulai VPN. Periksa profil, resolver, dan izin VPN.";}
  private void foreground(){NotificationManager m=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);m.createNotificationChannel(new NotificationChannel("vpn","VPN uji",NotificationManager.IMPORTANCE_LOW));PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,TunnelService.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);Notification n=new Notification.Builder(this,"vpn").setSmallIcon(R.drawable.ic_vpn_status).setContentTitle("DNS VLESS Lite").setContentText("DNS UDP · Ping seperlunya").setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"Putuskan",stop).build()).build();if(Build.VERSION.SDK_INT>=34)startForeground(1,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED);else startForeground(1,n);}
- private void monitor(){if(!active)return;refreshCpuLock();try{long[] s=adapter==null?null:adapter.TProxyGetStats();if(s!=null&&s.length==4){adapterStats="\nTUN paket TX/RX: "+s[0]+" / "+s[2]+" · byte: "+s[1]+" / "+s[3];KeepAliveWorker k=keepAlive;if(k!=null)k.traffic(s[3]);}}catch(Exception ignored){}Process p=process;if(p==null||!p.isAlive()||adapter==null||!adapter.TProxyIsRunning()){requestStop("Inti VPN berhenti");return;}handler.postDelayed(this::monitor,2000);}
+ private void monitor(){if(!active||restarting)return;refreshCpuLock();try{long[] s=adapter==null?null:adapter.TProxyGetStats();if(s!=null&&s.length==4){adapterStats="\nTUN paket TX/RX: "+s[0]+" / "+s[2]+" · byte: "+s[1]+" / "+s[3];KeepAliveWorker k=keepAlive;if(k!=null)k.traffic(s[3]);}}catch(Exception ignored){}Process p=process;if(p==null||!p.isAlive()||adapter==null||!adapter.TProxyIsRunning()){requestStop("Inti VPN berhenti");return;}handler.postDelayed(this::monitor,2000);}
  private void closeTun(){ParcelFileDescriptor fd=tun;tun=null;if(fd!=null)try{fd.close();}catch(IOException ignored){}}
   private static String fmtDur(long ms){long s=ms/1000;long h=s/3600;long m=(s%3600)/60;long sec=s%60;if(h>0)return h+"j "+m+"m "+sec+"d";if(m>0)return m+"m "+sec+"d";return sec+"d";}
  private synchronized void requestStop(String reason){if(cancelled&&!active&&!busy)return;cancelled=true;active=false;busy=true;status="Memutuskan…";stopKeepAlive();closeTun();ResolverRelay r=relay;if(r!=null)r.close();Process p=process;if(p!=null)p.destroy();handler.removeCallbacksAndMessages(null);if(!worker.isShutdown())worker.execute(()->{cleanup();status=reason;handler.post(()->{stopForeground(true);stopSelf();});});}
