@@ -26,6 +26,16 @@ public final class TunnelService extends VpnService {
  private static volatile PathDiagnostics shownDiagnostics;
  public static volatile String adapterStats="";
  public static String diagnosticText(){PathDiagnostics d=shownDiagnostics;return diagnostics+"\n"+(d==null?"Resolver aktif: "+resolverUsed:d.summary())+"\n"+keepaliveStatus+"\n"+cpuStatus+"\nAdaptor: paket biasa, offload OFF"+adapterStats;}
+ public static String homeSummary(){
+  if(diagnostics==null||diagnostics.isEmpty())return "Belum ada koneksi aktif. Sambungkan VPN untuk melihat trafik.";
+  StringBuilder b=new StringBuilder();
+  for(String line:diagnostics.split("\n")){
+   if(line.startsWith("Koneksi:")||line.startsWith("TX/RX:")||line.startsWith("UDP TX/RX:")){
+    if(b.length()>0)b.append("\n");b.append(line);
+   }
+  }
+  return b.length()==0?"Belum ada koneksi aktif. Sambungkan VPN untuk melihat trafik.":b.toString();
+ }
  private TProxyService adapter;private ConnectivityManager connectivity;private ConnectivityManager.NetworkCallback callback;
  @Override public void onCreate(){super.onCreate();connectivity=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);}
  @Override public int onStartCommand(Intent intent,int flags,int startId){
