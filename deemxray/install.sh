@@ -21,7 +21,32 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 XRAY_DEST=/usr/local/bin/xray
 XRAY_CONF=/usr/local/etc/xray/config.json
 
+# ---- release download base (auto-bootstrap missing files) ----
+RELEASE_URL="https://github.com/bangbung2/dns-vless-lite/releases/download/deemxray"
+
+fetch() {
+  # fetch <filename> : download from release into $HERE if not already present.
+  local f="$1"
+  if [ -f "$HERE/$f" ]; then return 0; fi
+  echo "[deemxray] $f not found locally, downloading from release..."
+  local tmp="/tmp/deemxray-$$-$f"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fL --retry 3 -o "$tmp" "$RELEASE_URL/$f"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -O "$tmp" "$RELEASE_URL/$f"
+  else
+    echo "[deemxray] Neither curl nor wget available. Place $f in $HERE and re-run."
+    exit 1
+  fi
+  mv "$tmp" "$HERE/$f"
+  echo "[deemxray] $f downloaded."
+}
+
 echo "[deemxray] VPS_IP=$VPS_IP DOMAIN=$DOMAIN UUID=$UUID"
+
+# ---- 0. bootstrap any missing package files from the release ----
+fetch xray-config.json
+fetch vps-dns.py
 
 # ---- 1. locate / obtain Xray binary ----
 # Priority: XRAY_BIN env > bundled binary > download from GitHub release.
@@ -32,19 +57,9 @@ if [ -z "$XRAY_BIN" ]; then
   elif [ -x "$HERE/xray" ]; then
     XRAY_BIN="$HERE/xray"
   else
-    echo "[deemxray] Bundled Xray binary not found, downloading from GitHub release..."
-    DL_URL="https://github.com/bangbung2/dns-vless-lite/releases/download/deemxray/xray-linux-amd64"
-    TMP_BIN="/tmp/xray-deemxray-$$"
-    if command -v curl >/dev/null 2>&1; then
-      curl -fL --retry 3 -o "$TMP_BIN" "$DL_URL"
-    elif command -v wget >/dev/null 2>&1; then
-      wget -O "$TMP_BIN" "$DL_URL"
-    else
-      echo "[deemxray] Neither curl nor wget available. Place a Xray binary as $HERE/xray-linux-amd64 and re-run."
-      exit 1
-    fi
-    chmod 0755 "$TMP_BIN"
-    XRAY_BIN="$TMP_BIN"
+    fetch xray-linux-amd64
+    chmod 0755 "$HERE/xray-linux-amd64"
+    XRAY_BIN="$HERE/xray-linux-amd64"
   fi
 fi
 if [ ! -x "$XRAY_BIN" ]; then
