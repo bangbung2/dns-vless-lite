@@ -1,7 +1,7 @@
 #!/bin/bash
 # Ubuntu/Debian installer. Downloads pinned prebuilt artifacts, not APK binaries.
 set -euo pipefail
-RELEASE_TAG=server-v0.1.0
+RELEASE_TAG=server-v0.1.1
 REPO=bangbung2/dns-vless-lite
 BASE="https://github.com/$REPO/releases/download/$RELEASE_TAG"
 CONFIG=/etc/dns-vless-server/config.json

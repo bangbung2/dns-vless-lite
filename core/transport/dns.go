@@ -107,6 +107,15 @@ func NewDNSPacketConn(transport net.PacketConn, addr net.Addr, domain dns.Name, 
 }
 
 // dnsResponsePayload extracts the downstream payload of a DNS response, encoded
+// supportedClient reports whether the server may answer with this record type.
+func supportedClient(t uint16) bool {
+	switch t {
+	case 10, 16, 48, 99, 256, 257:
+		return true
+	}
+	return false
+}
+
 // into the RDATA of a TXT RR. It returns nil if the message doesn't pass format
 // checks, or if the name in its Question entry is not a subdomain of domain.
 func dnsResponsePayload(resp *dns.Message, domain dns.Name, qtype uint16) []byte {
@@ -129,12 +138,12 @@ func dnsResponsePayload(resp *dns.Message, domain dns.Name, qtype uint16) []byte
 		return nil
 	}
 
-	if answer.Type != qtype {
+	if !supportedClient(answer.Type) {
 		return nil
 	}
 	var payload []byte
 	var err error
-	switch qtype {
+	switch answer.Type {
 	case dns.RRTypeTXT, 99: // SPF uses the TXT character-string RDATA format.
 		payload, err = dns.DecodeRDataTXT(answer.Data)
 	case 10:

@@ -1,4 +1,4 @@
-# DNS VLESS Server — 0.1.0-test
+# DNS VLESS Server — 0.1.1
 
 Server mandiri yang cocok dengan DNS VLESS Lite APK v0.1.4, **Mode 2**. Native Go, tanpa Xray/DeemXray binary, tanpa database/panel/iklan. Ubuntu 24.04 pada VPS 1 CPU/1 GB adalah target awal. Belum diinstal pada VPS pengguna; pengujian inti dilakukan di lingkungan pengembangan.
 
@@ -12,7 +12,7 @@ Server mandiri yang cocok dengan DNS VLESS Lite APK v0.1.4, **Mode 2**. Native G
 ## Instalasi di VPS
 
 ```
-curl -fL https://raw.githubusercontent.com/bangbung2/dns-vless-lite/server-v0.1.0/server/install.sh -o install-dns-vless.sh && bash install-dns-vless.sh
+curl -fL https://raw.githubusercontent.com/bangbung2/dns-vless-lite/server-v0.1.1/server/install.sh -o install-dns-vless.sh && bash install-dns-vless.sh
 ```
 
 Installer mengunduh binary siap pakai dan memeriksa SHA256; tidak mengompilasi Go di VPS 1 GB. Digest disajikan pada kanal HTTPS yang sama, bukan tanda tangan independen. Domain/IP dibaca interaktif; UUID baru dibuat pada VPS. Konfigurasi dan akun lama dipertahankan saat installer diulang.
@@ -88,3 +88,33 @@ ARM64: ganti `GOARCH=arm64`. Dependensi sama dengan klien, lisensi/notice disert
 
 
 Binary Linux amd64 juga dijalankan dengan account dummy lokal dan egress publik nyata: HTTPS Google204 terverifikasi, STUN UDP Google dengan transaction ID cocok, NS authoritative, dan shutdown bersih semuanya PASS. Ringkasan tersanitasi: `VALIDATION.json`. Angka RSS sampel saat idle/traffic ringan bukan estimasi RAM maksimum saat banyak pengguna. ARM64 dibangun tetapi tidak dieksekusi pada mesin ARM dalam pengujian ini.
+
+## Dukungan qtype (semua type klien)
+
+Server mendukung **semua qtype** yang digunakan klien DNS VLESS Lite:
+
+| qtype | Type code | Format RDATA |
+|---|---|---|
+| NULL | 10 | binary RDATA langsung |
+| TXT | 16 | TXT character-string |
+| SPF | 99 | TXT character-string (format SPF) |
+| DNSKEY | 48 | 4 byte tetap + binary payload |
+| URI | 256 | priority/weight + base32 |
+| CAA | 257 | flags/tag + base32 |
+
+### Otomatis menyesuaikan qtype permintaan klien
+
+Server **secara otomatis merespons dengan qtype yang diminta klien**. Jika klien
+menggunakan qtype yang tidak didukung (misal A, AAAA, CNAME, atau type lain),
+server otomatis **mengganti** ke qtype yang didukung (NULL/10) tanpa memutus
+koneksi — klien yang kompatibel tetap menerima data tunnel dengan benar.
+
+Klien DNS VLESS Lite v0.1.32 ke atas juga toleran: bila server menjawab dengan
+qtype berbeda dari yang diminta (fallback), klien tetap mendekode payload
+sesuai type jawaban. Jadi server dan klien saling menyesuaikan qtype secara
+otomatis.
+
+## Catatan versi
+
+- Server 0.1.1: dukungan semua qtype + auto-adapt fallback.
+- Kompatibel dengan klien DNS VLESS Lite v0.1.32 ke atas.

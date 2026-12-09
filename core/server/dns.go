@@ -19,6 +19,9 @@ func supported(q uint16) bool {
 	}
 	return false
 }
+// fallbackType picks a qtype the server can always encode when the requested
+// qtype is not supported. NULL (10) carries binary RDATA with no overhead.
+func fallbackType() uint16 { return 10 }
 func encodeRData(q uint16, p []byte) []byte {
 	switch q {
 	case 10:
@@ -176,9 +179,9 @@ func (s *Server) response(query []byte, tcp bool) []byte {
 		}
 		return finish()
 	}
-	if !supported(q.Type) {
-		r.Authority = []dns.RR{s.soa()}
-		return finish()
+	effType := q.Type
+	if !supported(effType) {
+		effType = fallbackType()
 	}
 	id, packets, ok := upstream(q.Name, s.zone)
 	if !ok {
@@ -187,7 +190,7 @@ func (s *Server) response(query []byte, tcp bool) []byte {
 	}
 	p := s.hub.get(id, len(packets) > 0)
 	if p == nil {
-		r.Answer = []dns.RR{{Name: q.Name, Type: q.Type, Class: 1, Data: encodeRData(q.Type, nil)}}
+		r.Answer = []dns.RR{{Name: q.Name, Type: effType, Class: 1, Data: encodeRData(effType, nil)}}
 		return finish()
 	}
 	for _, packet := range packets {
@@ -199,7 +202,7 @@ func (s *Server) response(query []byte, tcp bool) []byte {
 	if !p.authenticated.Load() && budget > 512 {
 		budget = 512
 	}
-	r.Answer = []dns.RR{{Name: q.Name, Type: q.Type, Class: 1}}
+	r.Answer = []dns.RR{{Name: q.Name, Type: effType, Class: 1}}
 	payload := make([]byte, 0, budget)
 	for {
 		packet := p.stash
@@ -209,7 +212,7 @@ func (s *Server) response(query []byte, tcp bool) []byte {
 			case packet = <-p.outgoing:
 			default:
 				if len(payload) > 0 {
-					r.Answer[0].Data = encodeRData(q.Type, payload)
+					r.Answer[0].Data = encodeRData(effType, payload)
 					return finish()
 				}
 				timer := time.NewTimer(time.Millisecond)
@@ -226,7 +229,7 @@ func (s *Server) response(query []byte, tcp bool) []byte {
 		}
 		candidate := append(payload, byte(len(packet)>>8), byte(len(packet)))
 		candidate = append(candidate, packet...)
-		r.Answer[0].Data = encodeRData(q.Type, candidate)
+		r.Answer[0].Data = encodeRData(effType, candidate)
 		wire := send()
 		if len(wire) > budget {
 			p.stash = packet
@@ -237,6 +240,6 @@ func (s *Server) response(query []byte, tcp bool) []byte {
 		}
 		payload = candidate
 	}
-	r.Answer[0].Data = encodeRData(q.Type, payload)
+	r.Answer[0].Data = encodeRData(effType, payload)
 	return finish()
 }
