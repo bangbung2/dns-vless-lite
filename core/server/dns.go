@@ -216,7 +216,7 @@ func (s *Server) response(query []byte, tcp bool) []byte {
 					r.Answer[0].Data = encodeRData(effType, payload)
 					return finish()
 				}
-				timer := time.NewTimer(time.Millisecond)
+				timer := time.NewTimer(200 * time.Microsecond)
 				select {
 				case packet = <-p.outgoing:
 				case <-timer.C:

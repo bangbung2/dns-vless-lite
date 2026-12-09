@@ -31,7 +31,7 @@ type packetHub struct {
 }
 
 func newHub() *packetHub {
-	return &packetHub{peers: make(map[turbotunnel.ClientID]*peer), incoming: make(chan tagged, 4096), done: make(chan struct{})}
+	return &packetHub{peers: make(map[turbotunnel.ClientID]*peer), incoming: make(chan tagged, 16384), done: make(chan struct{})}
 }
 func (h *packetHub) get(id turbotunnel.ClientID, create bool) *peer {
 	h.mu.Lock()
@@ -47,7 +47,7 @@ func (h *packetHub) get(id turbotunnel.ClientID, create bool) *peer {
 		if len(h.peers) >= 32 {
 			return nil
 		}
-		p = &peer{id: id, outgoing: make(chan []byte, 1024)}
+		p = &peer{id: id, outgoing: make(chan []byte, 8192)}
 		h.peers[id] = p
 	}
 	if p != nil {

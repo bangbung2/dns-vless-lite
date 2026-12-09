@@ -98,7 +98,7 @@ func New(c Config) (*Server, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	zone, _ := dns.ParseName(c.Domain)
 	ns, _ := dns.ParseName(c.Nameserver)
-	s := &Server{cfg: c, zone: zone, nameserver: ns, udp: udp, udpAlt: udpAlt, tcp: tcp, tcpAlt: tcpAlt, self: addr.IP, hub: hub, listener: listener, ctx: ctx, cancel: cancel, jobs: make(chan dnsJob, 1024), sessionSlots: make(chan struct{}, c.MaxSessions), streamSlots: make(chan struct{}, c.MaxStreams), tcpSlots: make(chan struct{}, 8), sessions: make(map[*smux.Session]bool), connections: make(map[net.Conn]bool)}
+	s := &Server{cfg: c, zone: zone, nameserver: ns, udp: udp, udpAlt: udpAlt, tcp: tcp, tcpAlt: tcpAlt, self: addr.IP, hub: hub, listener: listener, ctx: ctx, cancel: cancel, jobs: make(chan dnsJob, 16384), sessionSlots: make(chan struct{}, c.MaxSessions), streamSlots: make(chan struct{}, c.MaxStreams), tcpSlots: make(chan struct{}, 8), sessions: make(map[*smux.Session]bool), connections: make(map[net.Conn]bool)}
 	s.dial = s.dialPublic
 	return s, nil
 }
