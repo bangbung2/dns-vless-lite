@@ -144,6 +144,14 @@ tidak umum — jika tidak berfungsi, gunakan **TXT**.
 - Installer: cek port 53+5300, UFW allow 53+5300, config baru otomatis include `altListen`.
 - Upgrade: config lama otomatis ditambahkan `altListen`.
 
+## Catatan versi 0.1.7
+
+- **Window KCP dinaikkan**: `window 512 → 8192` (batas validasi 1024 → 16384).
+- Buffer smux: `MaxReceiveBuffer 4MB → 8MB`, `MaxStreamBuffer 512KB → 1MB`.
+- Default tuning: sessions 16, streams 256, workers 8, maxQPS 20000.
+- **maxUDP tetap 1232** (resolver operator) — 4096 terbukti lebih lambat.
+- Bersama client v0.1.37 (window 16384), efektif window naik 1024 → 8192 untuk kecepatan sustain.
+
 ## Catatan versi 0.1.6
 
 - **Revert tuning ke nilai optimal** — restore default tuning seperti 0.1.4 yang terbukti lebih cepat:
