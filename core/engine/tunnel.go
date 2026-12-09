@@ -100,7 +100,7 @@ func New(c Config) (*Tunnel, error) {
 		return nil, err
 	}
 	conn.SetStreamMode(true)
-	conn.SetNoDelay(0, 20, 0, 1)
+	conn.SetNoDelay(1, 10, 2, 1)
   window := 256
   if c.Performance {
    window = 16384

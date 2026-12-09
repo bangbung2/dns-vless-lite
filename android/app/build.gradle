@@ -3,7 +3,7 @@ android {
  namespace 'id.dns.vlesslite'
  compileSdk 35
  buildToolsVersion '35.0.0'
- defaultConfig { applicationId 'id.dns.vlesslite'; minSdk 26; targetSdk 35; versionCode 38; versionName '0.1.37'; ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' } }
+ defaultConfig { applicationId 'id.dns.vlesslite'; minSdk 26; targetSdk 35; versionCode 39; versionName '0.1.38'; ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' } }
  splits {
   abi {
    enable true
