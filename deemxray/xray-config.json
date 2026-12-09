@@ -1,0 +1,38 @@
+{
+  "log": {
+    "loglevel": "warning"
+  },
+  "inbounds": [
+    {
+      "tag": "vless-dnstt",
+      "port": 53,
+      "listen": "0.0.0.0",
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "id": "4aec5f7d-a9d3-46ab-a01c-6dbdd8ec14db"
+          }
+        ],
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "dnstt",
+        "dnsttSettings": {
+          "domain": "ns-dop.cfvpn.net",
+          "transport": "udp",
+          "mtu": 1232
+        }
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "protocol": "freedom",
+      "tag": "direct"
+    }
+  ],
+  "routing": {
+    "rules": []
+  }
+}
