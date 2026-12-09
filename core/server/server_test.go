@@ -244,7 +244,7 @@ func TestConfigBounds(t *testing.T) {
 	if e := good.Validate(); e != nil {
 		t.Fatal(e)
 	}
-	for _, mutate := range []func(*Config){func(c *Config) { c.UUID = "invalid" }, func(c *Config) { c.UUID = "00000000-0000-0000-0000-000000000000" }, func(c *Config) { c.MaxUDP = 8192 }, func(c *Config) { c.Window = 8192 }, func(c *Config) { c.Nameserver = "ns." + c.Domain }, func(c *Config) { c.Listen = "localhost:53" }} {
+	for _, mutate := range []func(*Config){func(c *Config) { c.UUID = "invalid" }, func(c *Config) { c.UUID = "00000000-0000-0000-0000-000000000000" }, func(c *Config) { c.MaxUDP = 8192 }, func(c *Config) { c.Window = 32768 }, func(c *Config) { c.Nameserver = "ns." + c.Domain }, func(c *Config) { c.Listen = "localhost:53" }} {
 		c := good
 		mutate(&c)
 		if c.Validate() == nil {

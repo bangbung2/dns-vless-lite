@@ -289,13 +289,13 @@ func (s *Server) acceptKCP() {
 			<-s.sessionSlots
 			continue
 		}
-		cfg := smux.DefaultConfig()
-		cfg.Version = 2
-		cfg.KeepAliveInterval = 10 * time.Second
-		cfg.KeepAliveTimeout = 90 * time.Second
-		cfg.MaxReceiveBuffer = 4 * 1024 * 1024
-		cfg.MaxStreamBuffer = 512 * 1024
-		session, e := smux.Server(conn, cfg)
+	cfg := smux.DefaultConfig()
+	cfg.Version = 2
+	cfg.KeepAliveInterval = 10 * time.Second
+	cfg.KeepAliveTimeout = 90 * time.Second
+	cfg.MaxReceiveBuffer = 8 * 1024 * 1024
+	cfg.MaxStreamBuffer = 1024 * 1024
+	session, e := smux.Server(conn, cfg)
 		if e != nil {
 			conn.Close()
 			<-s.sessionSlots

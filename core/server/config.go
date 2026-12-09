@@ -35,19 +35,19 @@ func (c *Config) Defaults() {
 		c.MaxUDP = 1232
 	}
 	if c.Window == 0 {
-		c.Window = 512
+		c.Window = 8192
 	}
 	if c.MaxSessions == 0 {
-		c.MaxSessions = 8
+		c.MaxSessions = 16
 	}
 	if c.MaxStreams == 0 {
-		c.MaxStreams = 64
+		c.MaxStreams = 256
 	}
 	if c.Workers == 0 {
-		c.Workers = 4
+		c.Workers = 8
 	}
 	if c.MaxQPS == 0 {
-		c.MaxQPS = 5000
+		c.MaxQPS = 20000
 	}
 	c.Domain = strings.ToLower(strings.TrimSuffix(c.Domain, "."))
 	c.Nameserver = strings.ToLower(strings.TrimSuffix(c.Nameserver, "."))
@@ -108,7 +108,7 @@ func (c Config) Validate() error {
 	if c.MaxUDP < 1232 || c.MaxUDP > 4096 {
 		return errors.New("maxUDP must be 1232..4096")
 	}
-	if c.Window < 64 || c.Window > 1024 || c.MaxSessions < 1 || c.MaxSessions > 16 || c.MaxStreams < 1 || c.MaxStreams > 256 || c.Workers < 1 || c.Workers > 16 || c.MaxQPS < 100 || c.MaxQPS > 20000 {
+	if c.Window < 64 || c.Window > 16384 || c.MaxSessions < 1 || c.MaxSessions > 16 || c.MaxStreams < 1 || c.MaxStreams > 256 || c.Workers < 1 || c.Workers > 16 || c.MaxQPS < 100 || c.MaxQPS > 20000 {
 		return errors.New("tuning values exceed supported resource bounds")
 	}
 	return nil

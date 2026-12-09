@@ -1,7 +1,7 @@
 #!/bin/bash
 # Ubuntu/Debian installer. Downloads pinned prebuilt artifacts, not APK binaries.
 set -euo pipefail
-RELEASE_TAG=server-v0.1.6
+RELEASE_TAG=server-v0.1.7
 REPO=bangbung2/dns-vless-lite
 BASE="https://github.com/$REPO/releases/download/$RELEASE_TAG"
 CONFIG=/etc/dns-vless-server/config.json
@@ -34,7 +34,7 @@ done
  done
 ) || fail 'Pemeriksaan checksum gagal; tidak menginstal.'
 chmod 700 "$TMP/$ARTIFACT"
-[[ $("$TMP/$ARTIFACT" -version) == 'DNS VLESS Server 0.1.6' ]] || fail 'Versi binary tidak sesuai (harapkan 0.1.6).'
+[[ $("$TMP/$ARTIFACT" -version) == 'DNS VLESS Server 0.1.7' ]] || fail 'Versi binary tidak sesuai (harapkan 0.1.7).'
 if [[ -e "$BIN" ]] && [[ $("$BIN" -version 2>/dev/null || true) != DNS\ VLESS\ Server* ]];then fail 'Path binary sudah dipakai program lain.';fi
 if id dns-vless >/dev/null 2>&1;then
  [[ -f "$CONFIG" && -f "$UNIT" ]] || fail 'User dns-vless sudah ada tetapi bukan instalasi yang dikenali.'
@@ -68,7 +68,7 @@ else
  python3 - "$TMP/config.json" "$TUNNEL" "$NAMESERVER" "$LISTEN_IP" <<'PY'
 import json,sys,uuid
 path,domain,ns,ip=sys.argv[1:]
-c={'listen':ip+':53','altListen':ip+':5300','domain':domain,'nameserver':ns,'uuid':str(uuid.uuid4()),'maxUDP':1232,'window':512,'maxSessions':8,'maxStreams':64,'workers':4,'maxQPS':5000}
+c={'listen':ip+':53','altListen':ip+':5300','domain':domain,'nameserver':ns,'uuid':str(uuid.uuid4()),'maxUDP':1232,'window':8192,'maxSessions':16,'maxStreams':256,'workers':8,'maxQPS':20000}
 with open(path,'w') as f:json.dump(c,f,indent=2);f.write('\n')
 PY
  "$TMP/$ARTIFACT" -config "$TMP/config.json" -check

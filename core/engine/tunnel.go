@@ -103,7 +103,7 @@ func New(c Config) (*Tunnel, error) {
 	conn.SetNoDelay(0, 20, 0, 1)
   window := 256
   if c.Performance {
-   window = 2048
+   window = 16384
   }
   conn.SetWindowSize(window, window)
 	conn.SetACKNoDelay(true)
@@ -115,11 +115,11 @@ func New(c Config) (*Tunnel, error) {
 	}
 	cfg.KeepAliveInterval = 10 * time.Second
 	cfg.KeepAliveTimeout = 90 * time.Second
-	cfg.MaxReceiveBuffer = 1024 * 1024
-	cfg.MaxStreamBuffer = 128 * 1024
+	cfg.MaxReceiveBuffer = 2 * 1024 * 1024
+	cfg.MaxStreamBuffer = 256 * 1024
 	if c.Performance {
-		cfg.MaxReceiveBuffer = 4 * 1024 * 1024
-		cfg.MaxStreamBuffer = 512 * 1024
+		cfg.MaxReceiveBuffer = 8 * 1024 * 1024
+		cfg.MaxStreamBuffer = 1024 * 1024
 	}
 	sess, err := smux.Client(conn, cfg)
 	if err != nil {
