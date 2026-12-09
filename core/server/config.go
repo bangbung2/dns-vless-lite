@@ -12,6 +12,7 @@ import (
 
 type Config struct {
 	Listen      string `json:"listen"`
+	AltListen   string `json:"altListen"`
 	Domain      string `json:"domain"`
 	Nameserver  string `json:"nameserver"`
 	UUID        string `json:"uuid"`
@@ -26,6 +27,9 @@ type Config struct {
 func (c *Config) Defaults() {
 	if c.Listen == "" {
 		c.Listen = "0.0.0.0:53"
+	}
+	if c.AltListen == "" {
+		c.AltListen = "0.0.0.0:5300"
 	}
 	if c.MaxUDP == 0 {
 		c.MaxUDP = 1232
@@ -91,6 +95,16 @@ func (c Config) Validate() error {
 	if _, e = net.LookupPort("udp", port); e != nil {
 		return errors.New("invalid listen port")
 	}
+	altHost, altPort, e := net.SplitHostPort(c.AltListen)
+	if e != nil || net.ParseIP(altHost) == nil || net.ParseIP(altHost).To4() == nil {
+		return errors.New("altListen must be an IPv4 address and port")
+	}
+	if _, e = net.LookupPort("udp", altPort); e != nil {
+		return errors.New("invalid altListen port")
+	}
+	if c.Listen == c.AltListen {
+		return errors.New("altListen must differ from listen")
+	}
 	if c.MaxUDP < 1232 || c.MaxUDP > 4096 {
 		return errors.New("maxUDP must be 1232..4096")
 	}
@@ -123,5 +137,5 @@ func (c Config) MTU() int {
 	return 480
 }
 func (c Config) Summary() string {
-	return fmt.Sprintf("DNS/VLESS server: UDP+TCP DNS, mode2, window=%d, maxUDP=%d, sessions=%d, streams=%d", c.Window, c.MaxUDP, c.MaxSessions, c.MaxStreams)
+	return fmt.Sprintf("DNS/VLESS server: UDP+TCP DNS (port %s + alias %s), mode2, window=%d, maxUDP=%d, sessions=%d, streams=%d", c.Listen, c.AltListen, c.Window, c.MaxUDP, c.MaxSessions, c.MaxStreams)
 }

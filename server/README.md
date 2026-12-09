@@ -1,4 +1,4 @@
-# DNS VLESS Server — 0.1.3
+# DNS VLESS Server — 0.1.4
 
 Server mandiri yang cocok dengan DNS VLESS Lite APK v0.1.4, **Mode 2**. Native Go, tanpa Xray/DeemXray binary, tanpa database/panel/iklan. Ubuntu 24.04 pada VPS 1 CPU/1 GB adalah target awal. Belum diinstal pada VPS pengguna; pengujian inti dilakukan di lingkungan pengembangan.
 
@@ -12,7 +12,7 @@ Server mandiri yang cocok dengan DNS VLESS Lite APK v0.1.4, **Mode 2**. Native G
 ## Instalasi di VPS
 
 ```
-curl -fL https://raw.githubusercontent.com/bangbung2/dns-vless-lite/server-v0.1.3/server/install.sh -o install-dns-vless.sh && bash install-dns-vless.sh
+curl -fL https://raw.githubusercontent.com/bangbung2/dns-vless-lite/server-v0.1.4/server/install.sh -o install-dns-vless.sh && bash install-dns-vless.sh
 ```
 
 Installer mengunduh binary siap pakai dan memeriksa SHA256; tidak mengompilasi Go di VPS 1 GB. Digest disajikan pada kanal HTTPS yang sama, bukan tanda tangan independen. Domain/IP dibaca interaktif; UUID baru dibuat pada VPS. Konfigurasi dan akun lama dipertahankan saat installer diulang.
@@ -134,4 +134,12 @@ tidak umum — jika tidak berfungsi, gunakan **TXT**.
 
 - Version string server diperbarui ke **0.1.3** (installer memverifikasi versi).
 - Default profile qtype ke **TXT** (paling kompatibel).
-- Installer mengunduh dari release `server-v0.1.3`.
+- Installer mengunduh dari release `server-v0.1.4`.
+
+## Catatan versi 0.1.4
+
+- **Alias port DNS**: server sekarang listen di **port 53** **dan** **port 5300** (UDP+TCP).
+- Kedua port menerima query DNS yang sama — pakai salah satu.
+- Config: `listen` (port 53) + `altListen` (port 5300).
+- Installer: cek port 53+5300, UFW allow 53+5300, config baru otomatis include `altListen`.
+- Upgrade: config lama otomatis ditambahkan `altListen`.

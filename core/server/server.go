@@ -18,12 +18,15 @@ type counters struct{ queries, answers, limited, authOK, authFail, tcp, udp, udp
 type dnsJob struct {
 	data []byte
 	addr net.Addr
+	sock *net.UDPConn
 }
 type Server struct {
 	cfg                                 Config
 	zone, nameserver                    dns.Name
 	udp                                 *net.UDPConn
+	udpAlt                              *net.UDPConn
 	tcp                                 net.Listener
+	tcpAlt                              net.Listener
 	self                                net.IP
 	hub                                 *packetHub
 	listener                            *kcp.Listener
@@ -62,9 +65,32 @@ func New(c Config) (*Server, error) {
 		udp.Close()
 		return nil, e
 	}
+	altAddr, e := net.ResolveUDPAddr("udp4", c.AltListen)
+	if e != nil {
+		tcp.Close()
+		udp.Close()
+		return nil, e
+	}
+	udpAlt, e := net.ListenUDP("udp4", altAddr)
+	if e != nil {
+		tcp.Close()
+		udp.Close()
+		return nil, e
+	}
+	udpAlt.SetReadBuffer(1024 * 1024)
+	udpAlt.SetWriteBuffer(1024 * 1024)
+	tcpAlt, e := net.Listen("tcp4", udpAlt.LocalAddr().String())
+	if e != nil {
+		udpAlt.Close()
+		tcp.Close()
+		udp.Close()
+		return nil, e
+	}
 	hub := newHub()
 	listener, e := kcp.ServeConn(nil, 0, 0, hub)
 	if e != nil {
+		tcpAlt.Close()
+		udpAlt.Close()
 		tcp.Close()
 		udp.Close()
 		return nil, e
@@ -72,11 +98,17 @@ func New(c Config) (*Server, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	zone, _ := dns.ParseName(c.Domain)
 	ns, _ := dns.ParseName(c.Nameserver)
-	s := &Server{cfg: c, zone: zone, nameserver: ns, udp: udp, tcp: tcp, self: addr.IP, hub: hub, listener: listener, ctx: ctx, cancel: cancel, jobs: make(chan dnsJob, 1024), sessionSlots: make(chan struct{}, c.MaxSessions), streamSlots: make(chan struct{}, c.MaxStreams), tcpSlots: make(chan struct{}, 8), sessions: make(map[*smux.Session]bool), connections: make(map[net.Conn]bool)}
+	s := &Server{cfg: c, zone: zone, nameserver: ns, udp: udp, udpAlt: udpAlt, tcp: tcp, tcpAlt: tcpAlt, self: addr.IP, hub: hub, listener: listener, ctx: ctx, cancel: cancel, jobs: make(chan dnsJob, 1024), sessionSlots: make(chan struct{}, c.MaxSessions), streamSlots: make(chan struct{}, c.MaxStreams), tcpSlots: make(chan struct{}, 8), sessions: make(map[*smux.Session]bool), connections: make(map[net.Conn]bool)}
 	s.dial = s.dialPublic
 	return s, nil
 }
 func (s *Server) Addr() string { return s.udp.LocalAddr().String() }
+func (s *Server) AltAddr() string {
+	if s.udpAlt != nil {
+		return s.udpAlt.LocalAddr().String()
+	}
+	return ""
+}
 func (s *Server) Snapshot() map[string]int64 {
 	return map[string]int64{"dnsQueries": s.stats.queries.Load(), "dnsAnswers": s.stats.answers.Load(), "rateLimited": s.stats.limited.Load(), "queueDrops": s.hub.drops.Load(), "authenticatedStreams": s.stats.authOK.Load(), "authFailed": s.stats.authFail.Load(), "tcpStreams": s.stats.tcp.Load(), "udpStreams": s.stats.udp.Load(), "udpTX": s.stats.udpTX.Load(), "udpRX": s.stats.udpRX.Load(), "txBytes": s.stats.tx.Load(), "rxBytes": s.stats.rx.Load(), "connectFailed": s.stats.connectFail.Load()}
 }
@@ -84,7 +116,9 @@ func (s *Server) Close() {
 	s.shutdown.Do(func() {
 		s.cancel()
 		s.udp.Close()
+		s.udpAlt.Close()
 		s.tcp.Close()
+		s.tcpAlt.Close()
 		s.listener.Close()
 		s.hub.Close()
 		s.sessionsMu.Lock()
@@ -107,9 +141,11 @@ func (s *Server) Run(ctx context.Context) error {
 		case <-s.ctx.Done():
 		}
 	}()
-	s.wg.Add(4 + s.cfg.Workers)
-	go func() { defer s.wg.Done(); s.readUDP() }()
-	go func() { defer s.wg.Done(); s.acceptTCP() }()
+	s.wg.Add(4 + s.cfg.Workers + 2)
+	go func() { defer s.wg.Done(); s.readUDP(s.udp) }()
+	go func() { defer s.wg.Done(); s.readUDP(s.udpAlt) }()
+	go func() { defer s.wg.Done(); s.acceptTCP(s.tcp) }()
+	go func() { defer s.wg.Done(); s.acceptTCP(s.tcpAlt) }()
 	go func() { defer s.wg.Done(); s.acceptKCP() }()
 	go func() {
 		defer s.wg.Done()
@@ -133,7 +169,7 @@ func (s *Server) Run(ctx context.Context) error {
 					return
 				case job := <-s.jobs:
 					if b := s.response(job.data, false); b != nil {
-						if _, e := s.udp.WriteTo(b, job.addr); e == nil {
+						if _, e := job.sock.WriteTo(b, job.addr); e == nil {
 							s.stats.answers.Add(1)
 						}
 					}
@@ -154,17 +190,17 @@ func (s *Server) allowQuery() bool {
 	}
 	return true
 }
-func (s *Server) readUDP() {
+func (s *Server) readUDP(sock *net.UDPConn) {
 	b := make([]byte, 4097)
 	for {
-		n, addr, e := s.udp.ReadFrom(b)
+		n, addr, e := sock.ReadFrom(b)
 		if e != nil {
 			return
 		}
 		if n > 4096 || !s.allowQuery() {
 			continue
 		}
-		job := dnsJob{append([]byte(nil), b[:n]...), addr}
+		job := dnsJob{append([]byte(nil), b[:n]...), addr, sock}
 		select {
 		case s.jobs <- job:
 		case <-s.ctx.Done():
@@ -174,9 +210,9 @@ func (s *Server) readUDP() {
 		}
 	}
 }
-func (s *Server) acceptTCP() {
+func (s *Server) acceptTCP(l net.Listener) {
 	for {
-		conn, e := s.tcp.Accept()
+		conn, e := l.Accept()
 		if e != nil {
 			return
 		}

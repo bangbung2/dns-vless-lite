@@ -1,7 +1,7 @@
 #!/bin/bash
 # Ubuntu/Debian installer. Downloads pinned prebuilt artifacts, not APK binaries.
 set -euo pipefail
-RELEASE_TAG=server-v0.1.3
+RELEASE_TAG=server-v0.1.4
 REPO=bangbung2/dns-vless-lite
 BASE="https://github.com/$REPO/releases/download/$RELEASE_TAG"
 CONFIG=/etc/dns-vless-server/config.json
@@ -34,7 +34,7 @@ done
  done
 ) || fail 'Pemeriksaan checksum gagal; tidak menginstal.'
 chmod 700 "$TMP/$ARTIFACT"
-[[ $("$TMP/$ARTIFACT" -version) == 'DNS VLESS Server 0.1.3' ]] || fail 'Versi binary tidak sesuai (harapkan 0.1.3).'
+[[ $("$TMP/$ARTIFACT" -version) == 'DNS VLESS Server 0.1.4' ]] || fail 'Versi binary tidak sesuai (harapkan 0.1.4).'
 if [[ -e "$BIN" ]] && [[ $("$BIN" -version 2>/dev/null || true) != DNS\ VLESS\ Server* ]];then fail 'Path binary sudah dipakai program lain.';fi
 if id dns-vless >/dev/null 2>&1;then
  [[ -f "$CONFIG" && -f "$UNIT" ]] || fail 'User dns-vless sudah ada tetapi bukan instalasi yang dikenali.'
@@ -52,6 +52,13 @@ PY
  )
  TUNNEL=${META[0]};NAMESERVER=${META[1]};LISTEN_IP=${META[2]}
  cp "$CONFIG" "$TMP/config.json"
+ python3 - "$TMP/config.json" "$LISTEN_IP" <<'PY'
+import json,sys
+path,ip=sys.argv[1:]
+c=json.load(open(path))
+if not c.get('altListen'):c['altListen']=ip+':5300'
+with open(path,'w') as f:json.dump(c,f,indent=2);f.write('\n')
+PY
  echo 'Akun dan konfigurasi lama dipertahankan.'
 else
  printf '\nDomain yang DNS-nya Anda kuasai (contoh: contoh.com): '
@@ -61,7 +68,7 @@ else
  python3 - "$TMP/config.json" "$TUNNEL" "$NAMESERVER" "$LISTEN_IP" <<'PY'
 import json,sys,uuid
 path,domain,ns,ip=sys.argv[1:]
-c={'listen':ip+':53','domain':domain,'nameserver':ns,'uuid':str(uuid.uuid4()),'maxUDP':1232,'window':512,'maxSessions':8,'maxStreams':64,'workers':4,'maxQPS':5000}
+c={'listen':ip+':53','altListen':ip+':5300','domain':domain,'nameserver':ns,'uuid':str(uuid.uuid4()),'maxUDP':1232,'window':512,'maxSessions':8,'maxStreams':64,'workers':4,'maxQPS':5000}
 with open(path,'w') as f:json.dump(c,f,indent=2);f.write('\n')
 PY
  "$TMP/$ARTIFACT" -config "$TMP/config.json" -check
@@ -82,13 +89,16 @@ try:a=ipaddress.IPv4Address(sys.argv[1]);assert a.is_global and not a.is_multica
 except Exception:sys.exit(1)
 PY
 if ! systemctl is-active --quiet dns-vless-server.service;then
- python3 - "$LISTEN_IP" <<'PY' || fail 'Port 53 pada IP pilihan sedang dipakai. Tidak mematikan DNS/resolved yang ada. Periksa: ss -luntp | grep :53'
+ python3 - "$LISTEN_IP" <<'PY' || fail 'Port 53/5300 pada IP pilihan sedang dipakai. Tidak mematikan DNS/resolved yang ada. Periksa: ss -luntp | grep -E ":53 |:5300 "'
 import socket,sys
 ip=sys.argv[1]
-u=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);t=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
-try:u.bind((ip,53));t.bind((ip,53))
-except OSError:sys.exit(1)
-finally:u.close();t.close()
+ok=True
+for port in (53,5300):
+ u=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);t=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
+ try:u.bind((ip,port));t.bind((ip,port))
+ except OSError:ok=False
+ finally:u.close();t.close()
+sys.exit(0 if ok else 1)
 PY
 fi
 if ! id dns-vless >/dev/null 2>&1;then useradd --system --user-group --no-create-home --shell /usr/sbin/nologin dns-vless;fi
@@ -115,9 +125,9 @@ if ! systemctl restart dns-vless-server.service;then rollback;fail 'Service gaga
 sleep 1
 if ! systemctl is-active --quiet dns-vless-server.service;then rollback;fail 'Service tidak aktif. Lihat journalctl; layanan DNS lain tidak diubah.';fi
 if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: active';then
- printf 'UFW aktif. Tambahkan izin UDP+TCP port 53 (tanpa mengubah SSH)? [Y/n]: '
+ printf 'UFW aktif. Tambahkan izin UDP+TCP port 53 dan 5300 (tanpa mengubah SSH)? [Y/n]: '
  IFS= read -r ALLOW
- case "$ALLOW" in n|N|no|NO) echo 'Buka port 53 sendiri sebelum menguji.';;*) ufw allow 53/udp comment 'DNS VLESS tunnel';ufw allow 53/tcp comment 'DNS VLESS TCP fallback';;esac
+ case "$ALLOW" in n|N|no|NO) echo 'Buka port 53/5300 sendiri sebelum menguji.';;*) ufw allow 53/udp comment 'DNS VLESS tunnel';ufw allow 53/tcp comment 'DNS VLESS TCP fallback';ufw allow 5300/udp comment 'DNS VLESS alias';ufw allow 5300/tcp comment 'DNS VLESS alias TCP';;esac
 fi
 "$BIN" -config "$CONFIG" -profile -qtype TXT > /root/dns-vless-profile.txt
 chmod 600 /root/dns-vless-profile.txt
