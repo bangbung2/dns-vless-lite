@@ -2,9 +2,12 @@
 # deemxray — Xray dnstt server installer (VPS-direct, no Cloudflare proxy)
 # Deploys Xray vless-dnstt on UDP 53 + a VPS-direct DNS resolver on UDP 5353.
 #
+# Self-contained: uses the bundled xray-linux-amd64 binary in this package.
+# Override config via env vars (see defaults below).
+#
 # Usage:
-#   XRAAY_BIN=/path/to/xray ./install.sh
-#   VPS_IP=85.209.231.166 DOMAIN=ns-dop.cfvpn.net UUID=4aec5f7d-... ./install.sh
+#   ./install.sh
+#   VPS_IP=1.2.3.4 DOMAIN=ns-dop.cfvpn.net UUID=... ./install.sh
 set -e
 
 # ---- config (override via env) ----
@@ -13,7 +16,6 @@ DOMAIN="${DOMAIN:-ns-dop.cfvpn.net}"
 NAMESERVER_HOST="${NAMESERVER_HOST:-dop.cfvpn.net}"
 UUID="${UUID:-4aec5f7d-a9d3-46ab-a01c-6dbdd8ec14db}"
 DNS_PORT="${DNS_PORT:-5353}"
-XRAY_BIN="${XRAY_BIN:-/tmp/xray}"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 XRAY_DEST=/usr/local/bin/xray
@@ -21,13 +23,36 @@ XRAY_CONF=/usr/local/etc/xray/config.json
 
 echo "[deemxray] VPS_IP=$VPS_IP DOMAIN=$DOMAIN UUID=$UUID"
 
-# ---- 1. install Xray binary ----
+# ---- 1. locate / obtain Xray binary ----
+# Priority: XRAY_BIN env > bundled binary > download from GitHub release.
+XRAY_BIN="${XRAY_BIN:-}"
+if [ -z "$XRAY_BIN" ]; then
+  if [ -x "$HERE/xray-linux-amd64" ]; then
+    XRAY_BIN="$HERE/xray-linux-amd64"
+  elif [ -x "$HERE/xray" ]; then
+    XRAY_BIN="$HERE/xray"
+  else
+    echo "[deemxray] Bundled Xray binary not found, downloading from GitHub release..."
+    DL_URL="https://github.com/bangbung2/dns-vless-lite/releases/download/deemxray/xray-linux-amd64"
+    TMP_BIN="/tmp/xray-deemxray-$$"
+    if command -v curl >/dev/null 2>&1; then
+      curl -fL --retry 3 -o "$TMP_BIN" "$DL_URL"
+    elif command -v wget >/dev/null 2>&1; then
+      wget -O "$TMP_BIN" "$DL_URL"
+    else
+      echo "[deemxray] Neither curl nor wget available. Place a Xray binary as $HERE/xray-linux-amd64 and re-run."
+      exit 1
+    fi
+    chmod 0755 "$TMP_BIN"
+    XRAY_BIN="$TMP_BIN"
+  fi
+fi
 if [ ! -x "$XRAY_BIN" ]; then
-  echo "[deemxray] Xray binary not found at $XRAY_BIN"
-  echo "[deemxray] Copy the deemxray Xray binary there first, then re-run."
+  echo "[deemxray] Xray binary not executable at $XRAY_BIN"
   exit 1
 fi
 install -m 0755 "$XRAY_BIN" "$XRAY_DEST"
+echo "[deemxray] Xray binary installed: $XRAY_DEST ($("$XRAY_DEST" version 2>/dev/null | head -1))"
 
 # ---- 2. install Xray config ----
 mkdir -p /usr/local/etc/xray

@@ -14,21 +14,26 @@ This is the server that matches the deemxray client profile (`DNS-VLESS-Own-Serv
 | VPS DNS resolver | UDP `5353` | resolves `ns-dop.cfvpn.net` → VPS IP; forwards other domains to 1.1.1.1 |
 
 ## Files
+- `xray-linux-amd64` — bundled Xray binary (v25.10.15, linux/amd64, static).
 - `xray-config.json` — Xray config (port 53, dnstt, domain, UUID, mtu).
 - `vps-dns.py` — authoritative DNS for the cfvpn.net zone + upstream forward.
-- `install.sh` — one-shot installer (Xray + systemd + VPS DNS).
+- `install.sh` — one-shot self-contained installer (uses the bundled binary).
 
 ## Install (on the VPS, as root)
 
-1. Copy the deemxray **Xray binary** to the VPS, e.g. `/tmp/xray`.
+**Self-contained** — the Xray binary is bundled in this package. No manual
+binary copy needed.
+
+1. Download/extract the release assets on the VPS.
 2. Run:
    ```
    VPS_IP=85.209.231.166 \
    DOMAIN=ns-dop.cfvpn.net \
    UUID=4aec5f7d-a9d3-46ab-a01c-6dbdd8ec14db \
-   XRAY_BIN=/tmp/xray \
    ./install.sh
    ```
+   The installer uses `xray-linux-amd64` from the package directory. If the
+   binary is missing, it auto-downloads from the release URL.
 3. Import the printed profile into the client.
 
 ## Client profile
