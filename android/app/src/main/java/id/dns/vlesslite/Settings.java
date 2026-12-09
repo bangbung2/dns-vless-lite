@@ -4,7 +4,7 @@ import java.net.URLEncoder;
 import java.util.Arrays;
 import org.json.JSONObject;
 final class Settings {
- static final String[] TYPES={"SPF","URI","CAA","DNSKEY","NULL","TXT"};
+ static final String[] TYPES={"TXT","SPF","URI","CAA","DNSKEY","NULL"};
  final String uri,qtype,resolver;final int smux;final boolean performance;final DnsProfile profile;
  Settings(String raw,String type,String dns,int version){this(raw,type,dns,version,false);}
  Settings(String raw,String type,String dns,int version,boolean fast){

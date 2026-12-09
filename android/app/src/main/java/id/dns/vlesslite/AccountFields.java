@@ -34,7 +34,9 @@ final class AccountFields {
   return s;
  }
  static String resolver(String hostText,String portText,String hostField,String portField){
-  String dh=dnsHost(hostText,hostField);
+  String raw=hostText==null?"":hostText.trim();
+  if(raw.startsWith("https://")){try{new java.net.URI(raw);return raw;}catch(Exception e){throw new Invalid(hostField,"URL DoH tidak valid (contoh https://1.1.1.1/dns-query)");}}
+  String dh=dnsHost(raw,hostField);
   int p=port(portText,portField);
   return dh.indexOf(':')>=0?"["+dh+"]:"+p:dh+":"+p;
  }

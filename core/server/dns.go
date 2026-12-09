@@ -20,8 +20,9 @@ func supported(q uint16) bool {
 	return false
 }
 // fallbackType picks a qtype the server can always encode when the requested
-// qtype is not supported. NULL (10) carries binary RDATA with no overhead.
-func fallbackType() uint16 { return 10 }
+// qtype is not supported. TXT (16) is the most widely forwarded record type
+// by DNS resolvers, so it is the safest fallback for tunnel data.
+func fallbackType() uint16 { return 16 }
 func encodeRData(q uint16, p []byte) []byte {
 	switch q {
 	case 10:
