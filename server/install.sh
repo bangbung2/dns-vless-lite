@@ -1,7 +1,7 @@
 #!/bin/bash
 # Ubuntu/Debian installer. Downloads pinned prebuilt artifacts, not APK binaries.
 set -euo pipefail
-RELEASE_TAG=server-v0.1.2
+RELEASE_TAG=server-v0.1.3
 REPO=bangbung2/dns-vless-lite
 BASE="https://github.com/$REPO/releases/download/$RELEASE_TAG"
 CONFIG=/etc/dns-vless-server/config.json
@@ -34,7 +34,7 @@ done
  done
 ) || fail 'Pemeriksaan checksum gagal; tidak menginstal.'
 chmod 700 "$TMP/$ARTIFACT"
-[[ $("$TMP/$ARTIFACT" -version) == 'DNS VLESS Server 0.1.0-test' ]] || fail 'Versi binary tidak sesuai.'
+[[ $("$TMP/$ARTIFACT" -version) == 'DNS VLESS Server 0.1.3' ]] || fail 'Versi binary tidak sesuai (harapkan 0.1.3).'
 if [[ -e "$BIN" ]] && [[ $("$BIN" -version 2>/dev/null || true) != DNS\ VLESS\ Server* ]];then fail 'Path binary sudah dipakai program lain.';fi
 if id dns-vless >/dev/null 2>&1;then
  [[ -f "$CONFIG" && -f "$UNIT" ]] || fail 'User dns-vless sudah ada tetapi bukan instalasi yang dikenali.'
@@ -119,12 +119,12 @@ if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: activ
  IFS= read -r ALLOW
  case "$ALLOW" in n|N|no|NO) echo 'Buka port 53 sendiri sebelum menguji.';;*) ufw allow 53/udp comment 'DNS VLESS tunnel';ufw allow 53/tcp comment 'DNS VLESS TCP fallback';;esac
 fi
-"$BIN" -config "$CONFIG" -profile -qtype SPF > /root/dns-vless-profile.txt
+"$BIN" -config "$CONFIG" -profile -qtype TXT > /root/dns-vless-profile.txt
 chmod 600 /root/dns-vless-profile.txt
 printf '\nSERVER AKTIF. Atur dua record DNS berikut pada domain Anda:\n'
 printf 'A   %s   -> %s   (DNS only, jangan diproxy)\n' "$NAMESERVER" "$PUBLIC_IP"
 printf 'NS  %s   -> %s\n' "$TUNNEL" "$NAMESERVER"
 printf '\nBuka UDP 53 dan TCP 53 juga pada firewall provider/VPS. SSH tidak diubah.\n'
 printf 'Jangan pasang AAAA pada host nameserver ini; server sekarang IPv4.\n'
-printf 'Profil privat: /root/dns-vless-profile.txt\nLihat profil: dns-vlessctl profile SPF\nStatus: dns-vlessctl status\n'
+printf 'Profil privat: /root/dns-vless-profile.txt\nLihat profil: dns-vlessctl profile TXT\nStatus: dns-vlessctl status\n'
 printf 'Pakai APK Mode 2. Tuning: dns-vlessctl tune balanced atau tune fast (tidak menjamin 30 Mbps).\n'
