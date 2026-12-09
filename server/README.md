@@ -1,4 +1,4 @@
-# DNS VLESS Server — 0.1.4
+# DNS VLESS Server — 0.1.5
 
 Server mandiri yang cocok dengan DNS VLESS Lite APK v0.1.4, **Mode 2**. Native Go, tanpa Xray/DeemXray binary, tanpa database/panel/iklan. Ubuntu 24.04 pada VPS 1 CPU/1 GB adalah target awal. Belum diinstal pada VPS pengguna; pengujian inti dilakukan di lingkungan pengembangan.
 
@@ -12,7 +12,7 @@ Server mandiri yang cocok dengan DNS VLESS Lite APK v0.1.4, **Mode 2**. Native G
 ## Instalasi di VPS
 
 ```
-curl -fL https://raw.githubusercontent.com/bangbung2/dns-vless-lite/server-v0.1.4/server/install.sh -o install-dns-vless.sh && bash install-dns-vless.sh
+curl -fL https://raw.githubusercontent.com/bangbung2/dns-vless-lite/server-v0.1.5/server/install.sh -o install-dns-vless.sh && bash install-dns-vless.sh
 ```
 
 Installer mengunduh binary siap pakai dan memeriksa SHA256; tidak mengompilasi Go di VPS 1 GB. Digest disajikan pada kanal HTTPS yang sama, bukan tanda tangan independen. Domain/IP dibaca interaktif; UUID baru dibuat pada VPS. Konfigurasi dan akun lama dipertahankan saat installer diulang.
@@ -134,7 +134,7 @@ tidak umum — jika tidak berfungsi, gunakan **TXT**.
 
 - Version string server diperbarui ke **0.1.3** (installer memverifikasi versi).
 - Default profile qtype ke **TXT** (paling kompatibel).
-- Installer mengunduh dari release `server-v0.1.4`.
+- Installer mengunduh dari release `server-v0.1.5`.
 
 ## Catatan versi 0.1.4
 
@@ -143,3 +143,15 @@ tidak umum — jika tidak berfungsi, gunakan **TXT**.
 - Config: `listen` (port 53) + `altListen` (port 5300).
 - Installer: cek port 53+5300, UFW allow 53+5300, config baru otomatis include `altListen`.
 - Upgrade: config lama otomatis ditambahkan `altListen`.
+
+## Catatan versi 0.1.5
+
+- **Peningkatan kecepatan (throughput)** — default tuning ditingkatkan:
+  - `window`: 512 → **1024** (KCP window lebih besar, lebih banyak data di flight)
+  - `maxUDP`: 1232 → **4096** (payload DNS lebih besar, lebih banyak data per query)
+  - `maxSessions`: 8 → **16**
+  - `maxStreams`: 64 → **256** (lebih banyak stream konkuren)
+  - `workers`: 4 → **8**
+  - `maxQPS`: 5000 → **20000**
+- Installer: config baru otomatis pakai tuning cepat.
+- Upgrade: config lama dipertahankan (tuning bisa diatur manual di config.json).

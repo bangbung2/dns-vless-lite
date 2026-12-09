@@ -32,22 +32,22 @@ func (c *Config) Defaults() {
 		c.AltListen = "0.0.0.0:5300"
 	}
 	if c.MaxUDP == 0 {
-		c.MaxUDP = 1232
+		c.MaxUDP = 4096
 	}
 	if c.Window == 0 {
-		c.Window = 512
+		c.Window = 1024
 	}
 	if c.MaxSessions == 0 {
-		c.MaxSessions = 8
+		c.MaxSessions = 16
 	}
 	if c.MaxStreams == 0 {
-		c.MaxStreams = 64
+		c.MaxStreams = 256
 	}
 	if c.Workers == 0 {
-		c.Workers = 4
+		c.Workers = 8
 	}
 	if c.MaxQPS == 0 {
-		c.MaxQPS = 5000
+		c.MaxQPS = 20000
 	}
 	c.Domain = strings.ToLower(strings.TrimSuffix(c.Domain, "."))
 	c.Nameserver = strings.ToLower(strings.TrimSuffix(c.Nameserver, "."))
