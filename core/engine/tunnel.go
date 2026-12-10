@@ -7,14 +7,15 @@ import (
 	"dnsvlesslite/transport"
 	"encoding/hex"
 	"errors"
-	kcp "github.com/xtaci/kcp-go/v5"
-	"github.com/xtaci/smux"
 	"io"
 	"net"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	kcp "github.com/xtaci/kcp-go/v5"
+	"github.com/xtaci/smux"
 )
 
 type Config struct {
@@ -24,20 +25,31 @@ type Config struct {
 	QType       string `json:"qtype"`
 	SmuxVersion int    `json:"smuxVersion"`
 	Performance bool   `json:"performance"`
+	Sessions    int    `json:"sessions"`
 	Listen      string `json:"listen"`
 	Password    string `json:"password"`
 	StatsFile   string `json:"statsFile"`
 }
-type Tunnel struct {
-	session   *smux.Session
+
+// session is one independent dnstt session: its own ClientID, UDP socket,
+// DNSPacketConn (sendLoop + recvLoop), KCP connection, and smux session.
+// Multiple sessions run in parallel to raise throughput, since a single
+// dnstt session is capped by the per-query payload limit (~223 bytes).
+type session struct {
+	sess      *smux.Session
 	kcp       *kcp.UDPSession
 	packets   *transport.DNSPacketConn
 	udp       net.PacketConn
-	once      sync.Once
-	uuid      []byte
 	responses atomic.Int64
 	confirmed atomic.Bool
-	closed    chan struct{}
+}
+
+type Tunnel struct {
+	sessions []*session
+	uuid     []byte
+	once     sync.Once
+	closed   chan struct{}
+	rr       atomic.Uint64 // round-robin counter for stream allocation
 }
 
 func New(c Config) (*Tunnel, error) {
@@ -73,6 +85,45 @@ func New(c Config) (*Tunnel, error) {
 	if remote.Port < 1 {
 		return nil, errors.New("resolver port invalid")
 	}
+	// Determine session count: explicit config, else 4 for performance mode, 1 otherwise.
+	sessions := c.Sessions
+	if sessions <= 0 {
+		if c.Performance {
+			sessions = 4
+		} else {
+			sessions = 1
+		}
+	}
+	// MTU is the same for all sessions (depends only on the domain length).
+	capacity := 254
+	for _, label := range zone {
+		capacity -= len(label) + 1
+	}
+	mtu := (capacity*63/64)*5/8 - 8 - 1 - 3 - 1
+	if mtu < 80 {
+		return nil, errors.New("DNS zone too long")
+	}
+
+	t := &Tunnel{uuid: id, closed: make(chan struct{})}
+	for i := 0; i < sessions; i++ {
+		s, err := newSession(c, q, zone, remote, mtu)
+		if err != nil {
+			for _, ss := range t.sessions {
+				ss.sess.Close()
+				ss.kcp.Close()
+				ss.packets.Close()
+				ss.udp.Close()
+			}
+			return nil, err
+		}
+		t.sessions = append(t.sessions, s)
+	}
+	return t, nil
+}
+
+// newSession creates one independent dnstt session with its own ClientID,
+// UDP socket, DNS transport, KCP connection, and smux session.
+func newSession(c Config, q uint16, zone dns.Name, remote *net.UDPAddr, mtu int) (*session, error) {
 	udp, err := net.ListenPacket("udp", "0.0.0.0:0")
 	if err != nil {
 		return nil, err
@@ -83,16 +134,7 @@ func New(c Config) (*Tunnel, error) {
 	}
 	// The Android host routes this UDP connection through a protected loopback relay.
 	pc := transport.NewDNSPacketConn(udp, remote, zone, q)
-	capacity := 254
-	for _, label := range zone {
-		capacity -= len(label) + 1
-	}
-	mtu := (capacity*63/64)*5/8 - 8 - 1 - 3 - 1
-	if mtu < 80 {
-		pc.Close()
-		udp.Close()
-		return nil, errors.New("DNS zone too long")
-	}
+
 	conn, err := kcp.NewConn2(remote, nil, 0, 0, pc)
 	if err != nil {
 		pc.Close()
@@ -101,13 +143,14 @@ func New(c Config) (*Tunnel, error) {
 	}
 	conn.SetStreamMode(true)
 	conn.SetNoDelay(0, 20, 0, 1)
-  window := 256
-  if c.Performance {
-   window = 2048
-  }
-  conn.SetWindowSize(window, window)
+	window := 256
+	if c.Performance {
+		window = 2048
+	}
+	conn.SetWindowSize(window, window)
 	conn.SetACKNoDelay(true)
 	conn.SetMtu(mtu)
+
 	cfg := smux.DefaultConfig()
 	cfg.Version = c.SmuxVersion
 	if cfg.Version == 0 {
@@ -128,26 +171,56 @@ func New(c Config) (*Tunnel, error) {
 		udp.Close()
 		return nil, err
 	}
-	return &Tunnel{session: sess, kcp: conn, packets: pc, udp: udp, uuid: id, closed: make(chan struct{})}, nil
+	return &session{sess: sess, kcp: conn, packets: pc, udp: udp}, nil
 }
+
 func (t *Tunnel) Close() {
-	t.once.Do(func() { close(t.closed); t.session.Close(); t.kcp.Close(); t.packets.Close(); t.udp.Close() })
+	t.once.Do(func() {
+		close(t.closed)
+		for _, s := range t.sessions {
+			s.sess.Close()
+			s.kcp.Close()
+			s.packets.Close()
+			s.udp.Close()
+		}
+	})
 }
+
+// pickSession returns the next session in round-robin order.
+func (t *Tunnel) pickSession() *session {
+	n := uint64(len(t.sessions))
+	idx := t.rr.Add(1) % n
+	return t.sessions[idx]
+}
+
 func (t *Tunnel) Stats() map[string]int64 {
-	s := t.packets.Stats()
-	s["vlessResponses"] = t.responses.Load()
-	if t.confirmed.Load() {
+	s := map[string]int64{}
+	anyConfirmed := false
+	for _, sess := range t.sessions {
+		ps := sess.packets.Stats()
+		for k, v := range ps {
+			s[k] += v
+		}
+		s["vlessResponses"] += sess.responses.Load()
+		if sess.confirmed.Load() {
+			anyConfirmed = true
+		}
+	}
+	if anyConfirmed {
 		s["sessionConfirmed"] = 1
 	} else {
 		s["sessionConfirmed"] = 0
 	}
+	s["sessions"] = int64(len(t.sessions))
 	return s
 }
+
 func (t *Tunnel) Open(host string, port int, command byte) (net.Conn, error) {
 	if port < 1 || port > 65535 {
 		return nil, errors.New("invalid target port")
 	}
-	stream, err := t.session.OpenStream()
+	sess := t.pickSession()
+	stream, err := sess.sess.OpenStream()
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +247,34 @@ func (t *Tunnel) Open(host string, port int, command byte) (net.Conn, error) {
 		return nil, err
 	}
 	stream.SetWriteDeadline(time.Time{})
-	return &vlessConn{Conn: stream, onResponse: func() { t.responses.Add(1) }}, nil
+	return &vlessConn{Conn: stream, onResponse: func() { sess.responses.Add(1) }}, nil
+}
+
+// VerifySession performs the control-stream exchange on the first session to
+// confirm the tunnel is established before any VLESS stream is opened.
+func (t *Tunnel) VerifySession() error {
+	if len(t.sessions) == 0 {
+		return errors.New("no sessions")
+	}
+	sess := t.sessions[0]
+	stream, err := sess.sess.OpenStream()
+	if err != nil {
+		return err
+	}
+	defer stream.Close()
+	stream.SetDeadline(time.Now().Add(8 * time.Second))
+	if _, err = stream.Write([]byte{1}); err != nil {
+		return err
+	}
+	var reply [1]byte
+	if _, err = io.ReadFull(stream, reply[:]); err != nil {
+		return err
+	}
+	if reply[0] != 1 {
+		return errors.New("DNSTT control response rejected")
+	}
+	sess.confirmed.Store(true)
+	return nil
 }
 
 type vlessConn struct {
