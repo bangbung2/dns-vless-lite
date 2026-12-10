@@ -256,25 +256,41 @@ func (t *Tunnel) VerifySession() error {
 	if len(t.sessions) == 0 {
 		return errors.New("no sessions")
 	}
-	sess := t.sessions[0]
-	stream, err := sess.sess.OpenStream()
-	if err != nil {
-		return err
+	var firstErr error
+	for _, sess := range t.sessions {
+		stream, err := sess.sess.OpenStream()
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		stream.SetDeadline(time.Now().Add(8 * time.Second))
+		if _, err = stream.Write([]byte{1}); err != nil {
+			stream.Close()
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		var reply [1]byte
+		if _, err = io.ReadFull(stream, reply[:]); err != nil {
+			stream.Close()
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		stream.Close()
+		if reply[0] != 1 {
+			if firstErr == nil {
+				firstErr = errors.New("DNSTT control response rejected")
+			}
+			continue
+		}
+		sess.confirmed.Store(true)
 	}
-	defer stream.Close()
-	stream.SetDeadline(time.Now().Add(8 * time.Second))
-	if _, err = stream.Write([]byte{1}); err != nil {
-		return err
-	}
-	var reply [1]byte
-	if _, err = io.ReadFull(stream, reply[:]); err != nil {
-		return err
-	}
-	if reply[0] != 1 {
-		return errors.New("DNSTT control response rejected")
-	}
-	sess.confirmed.Store(true)
-	return nil
+	return firstErr
 }
 
 type vlessConn struct {
