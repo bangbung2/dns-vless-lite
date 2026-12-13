@@ -28,12 +28,12 @@ final class AppUpdater {
    try(InputStream in=c.getInputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))>0)sb.append(new String(b,0,n,StandardCharsets.UTF_8));}
    JSONObject j=new JSONObject(sb.toString());
    String tag=j.optString("tag_name","").trim();
+   if(!tag.startsWith("v")){final String m="Belum ada rilis APK; rilis server tidak dipakai untuk update aplikasi";a.runOnUiThread(()->l.onError(m));return;}
+   String ver=tag.substring(1);
    String url=null;
    JSONArray assets=j.optJSONArray("assets");
    if(assets!=null)for(int i=0;i<assets.length();i++){JSONObject as=assets.getJSONObject(i);String name=as.optString("name","");if(name.endsWith(".apk")&&name.contains("universal")){url=as.optString("browser_download_url","");if(!url.isEmpty())break;}}
-   if((url==null||url.isEmpty())&&assets!=null&&assets.length()>0)url=assets.getJSONObject(0).optString("browser_download_url","");
-   String ver=tag.startsWith("v")?tag.substring(1):tag;
-   if(ver.isEmpty()||url==null||url.isEmpty()){final String m="Format rilis update tidak dikenal";a.runOnUiThread(()->l.onError(m));return;}
+   if(url==null||url.isEmpty()){final String m="Rilis APK belum memuat berkas universal .apk";a.runOnUiThread(()->l.onError(m));return;}
    if(newer(ver,cur)){final String u=url;a.runOnUiThread(()->l.onLatest(ver,u));}else a.runOnUiThread(()->l.onSame(ver));
   }catch(Exception e){String m=e.getMessage();final String msg="Gagal memeriksa update: "+(m==null||m.isEmpty()?"periksa koneksi jaringan":m);a.runOnUiThread(()->l.onError(msg));}},"update-check").start();
  }

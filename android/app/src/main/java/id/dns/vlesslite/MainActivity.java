@@ -26,6 +26,10 @@ import java.util.Locale;
 import java.util.UUID;
 
 public final class MainActivity extends Activity {
+ private static final String DEFAULT_NAMESERVER="dsn.kopi.de5.net";
+ private static final String DEFAULT_DOMAIN="ds.kopi.de5.net";
+ private static final String DEFAULT_RESOLVER="91.244.197.213";
+ private static final int DEFAULT_PORT=53;
  private static final int BLUE=0xff8fc7ff,RED=0xffff9aab;
  private static final int BG=0xff0b1220,CARD=0xff141f30,EDGE=0xff263449,TEXT=0xffedf3fa,MUTED=0xff9babbe,MINT=0xff73efd0,AMBER=0xffffcb87;
  private ProfileStore store; private int tab=0; private LinearLayout shell,body,nav; private TextView liveStatus,detail,badge,pathDetails,trafficDetails,sessionNotice,keepaliveText,dnsCheckText,homeStats; private Button toggle,dnsCheckButton; private EditText resolver,resolverPort; private Spinner qtype,mode; private CheckBox fast; private boolean loaded,dnsChecking,updateChecking; private File pendingInstall;private boolean pendingInstallPending;
@@ -46,7 +50,7 @@ public final class MainActivity extends Activity {
   LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(20),dp(15),dp(20),dp(10));
   ImageView logo=new ImageView(this);logo.setImageResource(id.dns.vlesslite.R.drawable.ic_dns);header.addView(logo,new LinearLayout.LayoutParams(dp(46),dp(46)));
   LinearLayout brand=column();brand.setPadding(dp(12),0,0,0);brand.addView(text("DNS VLESS",20,TEXT,true));brand.addView(text("LITE  /  UDP TUNNEL",10,MINT,true));header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-  TextView version=text("0.1.39",12,MUTED,false);header.addView(version);shell.addView(header);
+  TextView version=text("0.1.42",12,MUTED,false);header.addView(version);shell.addView(header);
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);body=column();body.setPadding(dp(20),dp(10),dp(20),dp(24));scroll.addView(body);shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   if(tab==0)home();else if(tab==1)profiles();else logs();
   nav=new LinearLayout(this);nav.setPadding(dp(12),dp(8),dp(12),dp(10));nav.setBackgroundColor(CARD);
@@ -68,7 +72,7 @@ public final class MainActivity extends Activity {
   if(entry==null){selected.addView(text("Tambahkan akun DNSTT milikmu untuk mulai.",14,MUTED,false));selected.addView(button("+ Tambah profil",true,()->edit(null)),wide());return;}
   selected.addView(text(entry.settings.profile.domain,13,MUTED,false));selected.addView(button("Ganti profil  ›",false,()->navigate(1)),wide());
   LinearLayout settings=card();settings.addView(text("PENGATURAN KONEKSI",11,MINT,true));
-  resolver=addressField("1.1.1.1");resolverPort=portField();fillResolver(entry.settings.resolver,resolver,resolverPort);addressPortRow(settings,"Resolver DNS",resolver,resolverPort);
+  resolver=addressField(DEFAULT_RESOLVER);resolver.setText(DEFAULT_RESOLVER);resolverPort=portField();fillResolver(entry.settings.resolver,resolver,resolverPort);addressPortRow(settings,"Resolver DNS",resolver,resolverPort);
   dnsCheckButton=button("Cek DNS resolver (TXT google.com)",false,()->checkDns());settings.addView(dnsCheckButton,wide());
   settings.addView(button("Cek DNS bawaan operator",false,()->checkOperatorDns()),wide());
   dnsCheckText=text("",13,MUTED,false);dnsCheckText.setVisibility(View.GONE);settings.addView(dnsCheckText,wide());
@@ -128,7 +132,7 @@ public final class MainActivity extends Activity {
  private void logs(){
   section("Log & diagnostik","Warna + label status, diperbarui otomatis");
   LinearLayout summary=card();summary.addView(text("STATUS VPN",10,BLUE,true));liveStatus=text("",16,TEXT,true);summary.addView(liveStatus,wide());sessionNotice=text("",12,MUTED,false);summary.addView(sessionNotice,wide());
-  summary.addView(button("Salin semua diagnostik",true,()->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(ClipData.newPlainText("Diagnostik VPN","DNS VLESS Lite 0.1.39\n"+TunnelService.status+"\n"+ByteUnits.forCopy(TunnelService.diagnosticText())));toast("Diagnostik disalin tanpa UUID atau tautan akun");}),wide());
+  summary.addView(button("Salin semua diagnostik",true,()->{android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);cb.setPrimaryClip(ClipData.newPlainText("Diagnostik VPN","DNS VLESS Lite 0.1.42\n"+TunnelService.status+"\n"+ByteUnits.forCopy(TunnelService.diagnosticText())));toast("Diagnostik disalin tanpa UUID atau tautan akun");}),wide());
   summary.addView(button("Cek update apk",false,()->checkUpdate()),wide());
   LinearLayout legend=card();legend.addView(text("ARTI WARNA",10,MUTED,true));legend.addView(text("● OK — pemeriksaan berhasil",13,MINT,false),wide());legend.addView(text("● TUNGGU / PERINGATAN — proses atau perlu diperiksa",13,AMBER,false),wide());legend.addView(text("● GAGAL — pemeriksaan atau koneksi gagal",13,RED,false),wide());legend.addView(text("● INFO — konfigurasi dan statistik",13,BLUE,false),wide());
   LinearLayout path=card();path.addView(text("PEMERIKSAAN JALUR",11,BLUE,true));pathDetails=diagnosticView();path.addView(pathDetails,wide());
@@ -165,10 +169,10 @@ public final class MainActivity extends Activity {
   panel.addView(caption("Nama profil"));EditText name=field("Contoh: Akun utama");name.setSingleLine(true);panel.addView(name,wide());
   panel.addView(caption("UUID / ID VLESS"));EditText uuid=field("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx");uuid.setSingleLine(true);uuid.setTextSize(13);uuid.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);uuid.setTransformationMethod(PasswordTransformationMethod.getInstance());uuid.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);uuid.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);panel.addView(uuid,wide());
   CheckBox reveal=new CheckBox(this);reveal.setText("Tampilkan UUID");reveal.setTextColor(MUTED);reveal.setButtonTintList(ColorStateList.valueOf(MINT));reveal.setOnCheckedChangeListener((b,checked)->{uuid.setTransformationMethod(checked?null:PasswordTransformationMethod.getInstance());uuid.setSelection(uuid.length());});panel.addView(reveal);
-  EditText server=addressField("server.example.org"),serverPort=portField();addressPortRow(panel,"Alamat server",server,serverPort);
-  panel.addView(caption("Domain tunnel / NS domain"));EditText domain=addressField("ns.example.org");panel.addView(domain,wide());
+  EditText server=addressField(DEFAULT_NAMESERVER),serverPort=portField();server.setText(DEFAULT_NAMESERVER);serverPort.setText(String.valueOf(DEFAULT_PORT));addressPortRow(panel,"Alamat server",server,serverPort);
+  panel.addView(caption("Domain tunnel / NS domain"));EditText domain=addressField(DEFAULT_DOMAIN);domain.setText(DEFAULT_DOMAIN);panel.addView(domain,wide());
   panel.addView(text("Isi domain tunnel akun, bukan alamat resolver. Tidak perlu https:// atau nomor port.",11,MUTED,false));
-  EditText dns=addressField("1.1.1.1"),dnsPort=portField();dns.setText("1.1.1.1");addressPortRow(panel,"Resolver DNS",dns,dnsPort);
+  EditText dns=addressField(DEFAULT_RESOLVER),dnsPort=portField();dns.setText(DEFAULT_RESOLVER);dnsPort.setText(String.valueOf(DEFAULT_PORT));addressPortRow(panel,"Resolver DNS",dns,dnsPort);
   panel.addView(caption("QTYPE"));Spinner record=spinner(Settings.TYPES);panel.addView(record,wide());
   panel.addView(text("VLESS · UDP · Mode sesi dapat diubah di Beranda. UUID tetap terenkripsi. Hindari screenshot saat UUID ditampilkan.",12,MUTED,false));
   if(existing!=null){Settings s=existing.settings;name.setText(existing.name);uuid.setText(s.profile.uuid);server.setText(s.profile.host);serverPort.setText(String.valueOf(s.profile.port));domain.setText(s.profile.domain);fillResolver(s.resolver,dns,dnsPort);select(record,s.qtype);}

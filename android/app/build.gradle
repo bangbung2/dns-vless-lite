@@ -3,7 +3,7 @@ android {
  namespace 'id.dns.vlesslite'
  compileSdk 35
  buildToolsVersion '35.0.0'
- defaultConfig { applicationId 'id.dns.vlesslite'; minSdk 26; targetSdk 35; versionCode 42; versionName '0.1.41'; ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' } }
+ defaultConfig { applicationId 'id.dns.vlesslite'; minSdk 26; targetSdk 35; versionCode 43; versionName '0.1.42'; ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' } }
  splits {
   abi {
    enable true
@@ -12,7 +12,17 @@ android {
    universalApk true
   }
  }
- buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),'proguard-rules.pro' } }
+ signingConfigs {
+  release {
+   if (project.hasProperty('releaseStoreFile')) {
+    storeFile file(project.releaseStoreFile)
+    storePassword project.releaseStorePassword
+    keyAlias project.releaseKeyAlias
+    keyPassword project.releaseKeyPassword
+   }
+  }
+ }
+ buildTypes { release { signingConfig signingConfigs.release; minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),'proguard-rules.pro' } }
  compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
  packagingOptions { jniLibs { useLegacyPackaging true } }
 }
