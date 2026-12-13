@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const version = "0.1.7"
+const version = "0.2.0"
 
 func main() { os.Exit(run()) }
 func run() int {
@@ -24,7 +24,8 @@ func run() int {
 	check := flag.Bool("check", false, "validate config without opening ports")
 	profile := flag.Bool("profile", false, "print private client profile; do not post it publicly")
 	qtype := flag.String("qtype", "SPF", "profile QTYPE")
-	resolver := flag.String("resolver", "1.1.1.1:53", "profile recursive resolver")
+	account := flag.String("account", "", "named account UUID for private profile output")
+	resolver := flag.String("resolver", "", "profile recursive resolver; default: listen IPv4:53")
 	showVersion := flag.Bool("version", false, "print version")
 	flag.Parse()
 	if *showVersion {
@@ -64,7 +65,16 @@ func run() int {
 		for _, v := range []string{"SPF", "URI", "CAA", "DNSKEY", "NULL", "TXT"} {
 			ok = ok || kind == v
 		}
-		host, port, e := net.SplitHostPort(*resolver)
+		resolverText := strings.TrimSpace(*resolver)
+		if resolverText == "" {
+			listenHost, _, listenErr := net.SplitHostPort(cfg.Listen)
+			if listenErr != nil || net.ParseIP(listenHost) == nil || net.ParseIP(listenHost).To4() == nil {
+				fmt.Fprintln(os.Stderr, "Cannot derive direct profile resolver from listen address")
+				return 2
+			}
+			resolverText = net.JoinHostPort(listenHost, "53")
+		}
+		host, port, e := net.SplitHostPort(resolverText)
 		if !ok || e != nil || host == "" || strings.Contains(host, ":") {
 			fmt.Fprintln(os.Stderr, "Unsupported profile settings")
 			return 2
@@ -73,8 +83,27 @@ func run() int {
 			fmt.Fprintln(os.Stderr, "Invalid resolver port")
 			return 2
 		}
-		u := url.URL{Scheme: "dnstt", User: url.User(cfg.UUID), Host: net.JoinHostPort(cfg.Nameserver, "53"), Fragment: "DNS-VLESS-Own-Server"}
-		values := url.Values{"protocol": {"vless"}, "domain": {cfg.Domain}, "dns": {*resolver}, "qtype": {kind}, "transport": {"udp"}, "utls": {"none"}}
+		accountUUID := cfg.UUID
+		if strings.TrimSpace(*account) != "" {
+			found := false
+			if strings.EqualFold(strings.TrimSpace(*account), "utama") || strings.EqualFold(strings.TrimSpace(*account), cfg.UUID) {
+				found = true
+			} else {
+				for _, a := range cfg.Accounts {
+					if strings.EqualFold(a.Name, strings.TrimSpace(*account)) || strings.EqualFold(a.UUID, strings.TrimSpace(*account)) {
+						accountUUID = a.UUID
+						found = true
+						break
+					}
+				}
+			}
+			if !found {
+				fmt.Fprintln(os.Stderr, "Account tidak ditemukan")
+				return 2
+			}
+		}
+		u := url.URL{Scheme: "dnstt", User: url.User(accountUUID), Host: net.JoinHostPort(cfg.Nameserver, "53"), Fragment: "DNS-VLESS-Own-Server"}
+		values := url.Values{"protocol": {"vless"}, "domain": {cfg.Domain}, "dns": {resolverText}, "qtype": {kind}, "transport": {"udp"}, "utls": {"none"}}
 		u.RawQuery = values.Encode()
 		fmt.Println(u.String())
 		return 0

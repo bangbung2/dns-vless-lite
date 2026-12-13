@@ -8,7 +8,10 @@ case "${1:-status}" in
  status) systemctl --no-pager --full status "$SERVICE" ;;
  log) journalctl -u "$SERVICE" -n 60 --no-pager ;;
  restart) "$BIN" -config "$CONFIG" -check; systemctl restart "$SERVICE"; sleep 1; systemctl is-active "$SERVICE" ;;
- profile) "$BIN" -config "$CONFIG" -profile -qtype "${2:-SPF}" ;;
+ profile)
+  QTYPE=${2:-SPF}; ACCOUNT=${3:-}
+  if [[ -n "$ACCOUNT" ]]; then "$BIN" -config "$CONFIG" -profile -qtype "$QTYPE" -account "$ACCOUNT"; else "$BIN" -config "$CONFIG" -profile -qtype "$QTYPE"; fi
+  ;;
  tune)
   MODE=${2:-};case "$MODE" in balanced|fast) ;; *) echo 'Pakai: dns-vlessctl tune balanced|fast';exit 2;;esac
   umask 077
@@ -31,5 +34,22 @@ PY
   if ! systemctl is-active --quiet "$SERVICE";then cp "$BACKUP" "$CONFIG";chown root:dns-vless "$CONFIG";chmod 640 "$CONFIG";systemctl restart "$SERVICE" || true;echo 'Service gagal; konfigurasi lama dipulihkan.' >&2;exit 1;fi
   echo "Tuning $MODE aktif. Akun dan DNS payload size tetap. Bandingkan speed sendiri; tidak menjamin 30 Mbps."
   ;;
- *) echo 'Pakai: dns-vlessctl status|log|restart|profile [SPF|URI|CAA|DNSKEY|NULL|TXT]|tune balanced|fast';exit 2;;
+ panel)
+  systemctl status dns-vless-panel.service --no-pager || true
+  PANEL_IP=$(hostname -I 2>/dev/null | awk '{print $1}')
+  echo "Akses publik utama: http://${PANEL_IP:-<IP-VPS>}/ (port 80; user admin; Basic auth, belum TLS)."
+  echo "Akses publik cadangan: http://${PANEL_IP:-<IP-VPS>}:8080"
+  echo 'Ganti password: dns-vlessctl panel-passwd'
+  ;;
+ panel-passwd)
+  NEW=$(python3 -c 'import secrets;print(secrets.token_urlsafe(18))')
+  HASH=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(sys.argv[1].encode()).hexdigest())' "$NEW")
+  install -d -m 700 /etc/dns-vless-panel
+  printf 'admin:%s\n' "$HASH" > /etc/dns-vless-panel/htpasswd
+  chmod 600 /etc/dns-vless-panel/htpasswd
+  systemctl restart dns-vless-panel.service || true
+  echo "Password admin panel baru: $NEW"
+  echo "Simpan segera; tidak bisa dibaca ulang dari hash."
+  ;;
+ *) echo 'Pakai: dns-vlessctl status|log|restart|profile [SPF|URI|CAA|DNSKEY|NULL|TXT] [nama-akun]|tune balanced|fast|panel|panel-passwd';exit 2;;
 esac

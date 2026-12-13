@@ -82,8 +82,18 @@ func (s *Server) handleStream(stream *smux.Stream, p *peer, authenticate func())
 	if _, e := io.ReadFull(stream, header); e != nil {
 		return
 	}
-	expected, _ := hex.DecodeString(strings.ReplaceAll(s.cfg.UUID, "-", ""))
-	if subtle.ConstantTimeCompare(header[:16], expected) != 1 {
+	authenticated := false
+	for _, raw := range s.cfg.AuthUUIDs() {
+		expected, e := hex.DecodeString(strings.ReplaceAll(strings.ToLower(raw), "-", ""))
+		if e != nil || len(expected) != 16 {
+			continue
+		}
+		if subtle.ConstantTimeCompare(header[:16], expected) == 1 {
+			authenticated = true
+			break
+		}
+	}
+	if !authenticated {
 		s.stats.authFail.Add(1)
 		return
 	}

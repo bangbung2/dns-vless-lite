@@ -1,6 +1,6 @@
-# DNS VLESS Server — 0.1.6
+# DNS VLESS Server — 0.2.0
 
-Server mandiri yang cocok dengan DNS VLESS Lite APK v0.1.4, **Mode 2**. Native Go, tanpa Xray/DeemXray binary, tanpa database/panel/iklan. Ubuntu 24.04 pada VPS 1 CPU/1 GB adalah target awal. Belum diinstal pada VPS pengguna; pengujian inti dilakukan di lingkungan pengembangan.
+Server mandiri yang cocok dengan DNS VLESS Lite APK, **Mode 2**. Native Go, tanpa Xray/DeemXray binary dan tanpa database; panel web opsional memakai file config JSON yang sama. Ubuntu 24.04 pada VPS 1 CPU/1 GB adalah target awal.
 
 ## Persyaratan
 
@@ -12,7 +12,7 @@ Server mandiri yang cocok dengan DNS VLESS Lite APK v0.1.4, **Mode 2**. Native G
 ## Instalasi di VPS
 
 ```
-curl -fL https://raw.githubusercontent.com/bangbung2/dns-vless-lite/server-v0.1.6/server/install.sh -o install-dns-vless.sh && bash install-dns-vless.sh
+curl -fL https://raw.githubusercontent.com/bangbung2/dns-vless-lite/server-v0.2.0/server/install.sh -o install-dns-vless.sh && bash install-dns-vless.sh
 ```
 
 Installer mengunduh binary siap pakai dan memeriksa SHA256; tidak mengompilasi Go di VPS 1 GB. Digest disajikan pada kanal HTTPS yang sama, bukan tanda tangan independen. Domain/IP dibaca interaktif; UUID baru dibuat pada VPS. Konfigurasi dan akun lama dipertahankan saat installer diulang.
@@ -38,7 +38,9 @@ dns-vlessctl profile SPF
 
 Perintah ini menampilkan **profil privat lengkap**. Jangan kirim profil/UUID ke issue, screenshot publik, atau log. Salinan ada di `/root/dns-vless-profile.txt` mode600. Tempel profil ke APK, gunakan **Mode 2**. SPF/URI/CAA/DNSKEY/NULL/TXT tersedia; semuanya diuji dengan inti klien yang sama. Binary DeemXray dan akun pihak lain tidak dipakai/dibundel. Kompatibilitas terhadap aplikasi lain belum diklaim.
 
-Konfigurasi `/etc/dns-vless-server/config.json` disimpan root:dns-vless mode640 dalam direktori750. UUID diperiksa constant-time sebelum koneksi keluar; tidak ada SOCKS publik, panel admin, atau recursion DNS umum. Control-stream handshake bukan autentikasi; VLESS UUID tetap wajib setiap stream aplikasi.
+Default field `dns=` pada profil sekarang memakai **IPv4 listen server:53** langsung. Ini tetap jalan ketika record A nameserver publik belum dibuat; resolver publik `1.1.1.1:53` dapat dipaksa secara eksplisit dengan `dns-vless-server -profile -resolver 1.1.1.1:53`, tetapi jalur itu baru tuntas setelah A record nameserver benar-benar ada dan terlihat oleh resolver publik.
+
+Konfigurasi `/etc/dns-vless-server/config.json` disimpan root:dns-vless mode640 dalam direktori750. UUID akun utama dan akun tambahan diperiksa constant-time sebelum koneksi keluar; tidak ada SOCKS publik atau recursion DNS umum. Control-stream handshake bukan autentikasi; VLESS UUID tetap wajib setiap stream aplikasi.
 
 ## Pengelolaan
 
@@ -65,7 +67,7 @@ dns-vlessctl tune fast
 - Server hanya meneruskan IPv4 publik. Loopback, private/CGNAT/link-local/metadata/reserved/multicast/IPv6 ditolak. DNS target divalidasi lalu dialamatkan ke IP yang sudah diperiksa untuk mencegah DNS rebinding. Ini bukan audit keamanan menyeluruh.
 - UUID adalah kredensial; VLESS encryption=none dan base32 bukan enkripsi. DNS transport tidak memakai Noise/TLS tambahan. HTTPS aplikasi tetap memberikan enkripsi target; jangan gunakan build uji untuk data sensitif.
 - Autentikasi mencegah penggunaan relay tanpa akun, tetapi frontend DNS publik/control handshake dapat diserang DoS; ada batas resource, bukan jaminan anti-DDoS. Firewall/provider protections tetap diperlukan.
-- TCP aplikasi memiliki batas sesi saat ini 5 menit; UDP idle60 detik. ICMP, IPv6, multiakun/expired/quota/panel belum didukung. Game/QUIC/video call di VPS nyata belum diuji.
+- TCP aplikasi memiliki batas sesi saat ini 5 menit; UDP idle60 detik. ICMP, IPv6, expired/quota belum didukung. Multi-UUID akun dan panel dasar didukung; kuota per-akun belum ada. Game/QUIC/video call di VPS nyata belum diuji.
 - DNS yang disajikan hanya authoritative untuk subdomain tunnel, bukan open recursive resolver. NS/SOA dasar dan DNS-over-TCP fallback tersedia. Tidak menyajikan zone DNSSEC bertanda tangan.
 - Journal berisi angka agregat, bukan UUID, isi paket atau riwayat tujuan situs. Perintah `profile` sengaja menampilkan rahasia hanya atas permintaan admin.
 
@@ -116,6 +118,13 @@ otomatis.
 
 ## Catatan versi
 
+### 0.2.0
+
+- Multi-UUID tetap didukung: field `uuid` utama plus array `accounts` bernama.
+- Profil tanpa flag `-resolver` memakai IPv4 `listen:53` langsung, sehingga bootstrap CLI/APK inti tetap teruji walau A record nameserver publik belum tersedia.
+- Panel web v1.2.0: form HTML tanpa JavaScript wajib, listener port 80 dan 8080, daftar akun, profil per akun, dan restart.
+- Uji langsung dari inti klien ke VDS produksi: keenam QTYPE berhasil sampai HTTPS `200` lewat jalur DNS langsung; jalur resolver publik tetap menunggu A record nameserver.
+
 - Server 0.1.1: dukungan semua qtype + auto-adapt fallback.
 - Kompatibel dengan klien DNS VLESS Lite v0.1.32 ke atas.
 
@@ -164,3 +173,13 @@ tidak umum — jika tidak berfungsi, gunakan **TXT**.
 - **Penyebab 0.1.5 lambat**: `maxUDP 4096` tidak cocok saat client pakai resolver operator — resolver jadi perantara yang membatasi payload besar, causing re-transmit.
 - `maxUDP 4096` hanya cocok untuk koneksi **langsung** (resolver = IP server, tanpa perantara). Untuk resolver operator, gunakan 1232.
 - Installer: config baru otomatis pakai tuning optimal.
+
+## Panel web (panel/1.2.0)
+
+Bila asset rilis menyertakan `dns-vless-panel.py` dan `dns-vless-panel.service`, installer memasang panel di `0.0.0.0:80` dan `0.0.0.0:8080` dengan HTTP Basic auth. Tampilan memakai form HTML biasa (tanpa JavaScript wajib): status service, edit domain tunnel dan nameserver, daftar akun UUID (utama + akun tambahan), tambah/rotasi/hapus akun, profil per akun untuk TXT/SPF/URI/NULL/CAA/DNSKEY, restart, dan log 40 baris. Alamat IP listen/port DNS tidak diedit dari panel.
+
+- Akun utama memakai field `uuid`; akun tambahan ada di array `accounts` dengan `name` dan `uuid`. Keduanya diterima saat handshake. Maksimum 16 akun tambahan; UUID kosong pada form tambah akun dibuat otomatis.
+- Autentikasi HTTP Basic `admin`; password acak dibuat sekali saat instalasi dan disimpan sebagai hash SHA-256 di `/etc/dns-vless-panel/htpasswd` (mode 600). Lima kegagalan login dari satu IP diblokir 15 menit di proses panel.
+- Akses publik: `http://<IP-VPS>/` (port 80) atau `http://<IP-VPS>:8080`. Koneksi ini belum TLS; ganti password dengan `dns-vlessctl panel-passwd`, dan tambahkan reverse proxy TLS bila panel akan dipakai jangka panjang.
+- Simpan config selalu dibuat backup `config.json.panel-backup.<timestamp>`; validasi `dns-vless-server -check` lebih dulu, dan bila restart gagal config lama dipulihkan.
+- Perintah: `dns-vlessctl panel` (status + alamat), `dns-vlessctl panel-passwd` (ganti password admin), `dns-vlessctl profile TXT tamu-1` (profil akun bernama).

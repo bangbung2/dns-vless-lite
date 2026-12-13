@@ -1,7 +1,7 @@
 #!/bin/bash
 # Ubuntu/Debian installer. Downloads pinned prebuilt artifacts, not APK binaries.
 set -euo pipefail
-RELEASE_TAG=server-v0.1.8
+RELEASE_TAG=server-v0.2.0
 REPO=bangbung2/dns-vless-lite
 BASE="https://github.com/$REPO/releases/download/$RELEASE_TAG"
 CONFIG=/etc/dns-vless-server/config.json
@@ -33,8 +33,12 @@ done
   printf '%s\n' "$LINE" | sha256sum -c -
  done
 ) || fail 'Pemeriksaan checksum gagal; tidak menginstal.'
+# Asset panel bersifat opsional pada rilis lama; lanjut tanpa panel bila tidak ada.
+for file in dns-vless-panel.py dns-vless-panel.service;do
+ curl --proto '=https' --tlsv1.2 -fL --retry 1 "$BASE/$file" -o "$TMP/$file" 2>/dev/null || rm -f "$TMP/$file"
+done
 chmod 700 "$TMP/$ARTIFACT"
-[[ $("$TMP/$ARTIFACT" -version) == 'DNS VLESS Server 0.1.8' ]] || fail 'Versi binary tidak sesuai (harapkan 0.1.8).'
+[[ $("$TMP/$ARTIFACT" -version) == 'DNS VLESS Server 0.2.0' ]] || fail 'Versi binary tidak sesuai (harapkan 0.2.0).'
 if [[ -e "$BIN" ]] && [[ $("$BIN" -version 2>/dev/null || true) != DNS\ VLESS\ Server* ]];then fail 'Path binary sudah dipakai program lain.';fi
 if id dns-vless >/dev/null 2>&1;then
  [[ -f "$CONFIG" && -f "$UNIT" ]] || fail 'User dns-vless sudah ada tetapi bukan instalasi yang dikenali.'
@@ -114,8 +118,22 @@ mv -f "${BIN}.new" "$BIN"
 install -o root -g root -m 755 "$TMP/dns-vlessctl" /usr/local/bin/dns-vlessctl
 install -o root -g root -m 644 "$TMP/dns-vless-server.service" "$UNIT"
 install -o root -g root -m 644 "$TMP/dns-vless-server-LICENSES.txt" /usr/share/doc/dns-vless-server/LICENSES.txt
+# ---- Panel web publik di 0.0.0.0:8080, dilindungi HTTP Basic auth ----
+PANEL_FIRST_PASS=""
+if [[ -f "$TMP/dns-vless-panel.py" && -f "$TMP/dns-vless-panel.service" ]];then
+ install -d -m 700 /etc/dns-vless-panel
+ install -m 755 "$TMP/dns-vless-panel.py" /usr/local/bin/dns-vless-panel.py
+ install -m 644 "$TMP/dns-vless-panel.service" /etc/systemd/system/dns-vless-panel.service
+ if [[ ! -f /etc/dns-vless-panel/htpasswd ]];then
+  PANEL_FIRST_PASS=$(python3 -c 'import secrets;print(secrets.token_urlsafe(18))')
+  PANEL_HASH=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(sys.argv[1].encode()).hexdigest())' "$PANEL_FIRST_PASS")
+  printf 'admin:%s\n' "$PANEL_HASH" > /etc/dns-vless-panel/htpasswd
+  chmod 600 /etc/dns-vless-panel/htpasswd
+ fi
+fi
 systemctl daemon-reload
 systemctl enable dns-vless-server.service
+if [[ -f /etc/systemd/system/dns-vless-panel.service ]];then systemctl enable dns-vless-panel.service;fi
 rollback(){
  if [[ -f "$TMP/previous-bin" ]];then install -m 755 "$TMP/previous-bin" "${BIN}.new";mv -f "${BIN}.new" "$BIN";fi
  if [[ -f "$TMP/previous-unit" ]];then install -m 644 "$TMP/previous-unit" "$UNIT";systemctl daemon-reload;fi
@@ -124,10 +142,11 @@ rollback(){
 if ! systemctl restart dns-vless-server.service;then rollback;fail 'Service gagal. Lihat: journalctl -u dns-vless-server -n 40 --no-pager';fi
 sleep 1
 if ! systemctl is-active --quiet dns-vless-server.service;then rollback;fail 'Service tidak aktif. Lihat journalctl; layanan DNS lain tidak diubah.';fi
+if [[ -f /etc/systemd/system/dns-vless-panel.service ]];then systemctl restart dns-vless-panel.service;fi
 if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: active';then
  printf 'UFW aktif. Tambahkan izin UDP+TCP port 53 dan 5300 (tanpa mengubah SSH)? [Y/n]: '
  IFS= read -r ALLOW
- case "$ALLOW" in n|N|no|NO) echo 'Buka port 53/5300 sendiri sebelum menguji.';;*) ufw allow 53/udp comment 'DNS VLESS tunnel';ufw allow 53/tcp comment 'DNS VLESS TCP fallback';ufw allow 5300/udp comment 'DNS VLESS alias';ufw allow 5300/tcp comment 'DNS VLESS alias TCP';;esac
+ case "$ALLOW" in n|N|no|NO) echo 'Buka port 53/5300 sendiri sebelum menguji.';;*) ufw allow 53/udp comment 'DNS VLESS tunnel';ufw allow 53/tcp comment 'DNS VLESS TCP fallback';ufw allow 5300/udp comment 'DNS VLESS alias';ufw allow 5300/tcp comment 'DNS VLESS alias TCP';ufw allow 80/tcp comment 'DNS VLESS panel Basic auth' ; ufw allow 8080/tcp comment 'DNS VLESS panel Basic auth';;esac
 fi
 "$BIN" -config "$CONFIG" -profile -qtype TXT > /root/dns-vless-profile.txt
 chmod 600 /root/dns-vless-profile.txt
@@ -138,3 +157,8 @@ printf '\nBuka UDP 53 dan TCP 53 juga pada firewall provider/VPS. SSH tidak diub
 printf 'Jangan pasang AAAA pada host nameserver ini; server sekarang IPv4.\n'
 printf 'Profil privat: /root/dns-vless-profile.txt\nLihat profil: dns-vlessctl profile TXT\nStatus: dns-vlessctl status\n'
 printf 'Pakai APK Mode 2. Tuning: dns-vlessctl tune balanced atau tune fast (tidak menjamin 30 Mbps).\n'
+if [[ -n "$PANEL_FIRST_PASS" ]];then
+ printf '\nPANEL WEB PUBLIK: http://%s/ dan http://%s:8080  user admin, password pertama: %s\n' "${PUBLIC_IP:-<IP-VPS>}" "${PUBLIC_IP:-<IP-VPS>}" "$PANEL_FIRST_PASS"
+ printf 'Koneksi belum TLS; jangan pakai password ini di layanan lain. Ganti: dns-vlessctl panel-passwd\n'
+ printf 'Status panel: dns-vlessctl panel | profil akun: dns-vlessctl profile TXT tamu-1\n'
+fi

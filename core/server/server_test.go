@@ -172,6 +172,70 @@ func TestWrongUUIDNeverDials(t *testing.T) {
 		t.Fatal("auth bypass")
 	}
 }
+func TestNamedAccountSessionAccepted(t *testing.T) {
+	cfg := fixtureConfig()
+	cfg.Defaults()
+	cfg.Accounts = []Account{{Name: "tamu-1", UUID: "33333333-3333-4333-8333-333333333333"}}
+	if e := cfg.Validate(); e != nil {
+		t.Fatal(e)
+	}
+	s, e := New(cfg)
+	if e != nil {
+		t.Fatal(e)
+	}
+	remote := make(chan net.Conn, 1)
+	s.dial = func(context.Context, string, string) (net.Conn, error) {
+		a, b := net.Pipe()
+		remote <- b
+		return a, nil
+	}
+	runFixture(t, s)
+	tun, e := engine.New(engine.Config{UUID: cfg.Accounts[0].UUID, Domain: s.cfg.Domain, Resolver: s.Addr(), QType: "SPF", SmuxVersion: 2})
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer tun.Close()
+	if e = tun.VerifySession(); e != nil {
+		t.Fatal("named account rejected", e)
+	}
+	conn, e := tun.Open("example.invalid", 443, 1)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer conn.Close()
+	select {
+	case b := <-remote:
+		defer b.Close()
+	case <-time.After(3 * time.Second):
+		t.Fatal("named account did not open outbound stream")
+	}
+	if s.Snapshot()["authenticatedStreams"] < 1 {
+		t.Fatal("named account missing from auth counters")
+	}
+}
+
+func TestAccountValidation(t *testing.T) {
+	good := fixtureConfig()
+	good.Defaults()
+	good.Accounts = []Account{{Name: "tamu_1", UUID: "33333333-3333-4333-8333-333333333333"}}
+	if e := good.Validate(); e != nil {
+		t.Fatal(e)
+	}
+	bad := func(mutate func(*Config)) {
+		c := good
+		mutate(&c)
+		if c.Validate() == nil {
+			t.Fatal("invalid account accepted")
+		}
+	}
+	bad(func(c *Config) { c.Accounts[0].Name = "-bad" })
+	bad(func(c *Config) { c.Accounts[0].UUID = "bad" })
+	bad(func(c *Config) { c.Accounts[0].UUID = c.UUID })
+	bad(func(c *Config) {
+		c.Accounts = append(c.Accounts, Account{Name: "tamu_1", UUID: "44444444-4444-4444-8444-444444444444"})
+	})
+}
+
 func TestDestinationPolicy(t *testing.T) {
 	for _, ip := range []string{"127.0.0.1", "10.0.0.1", "100.100.100.200", "169.254.169.254", "168.63.129.16", "172.16.1.2", "192.168.1.1", "192.0.2.2", "198.18.0.1", "203.0.113.2", "224.0.0.1", "255.255.255.255", "::1", "::ffff:127.0.0.1", "2001:4860:4860::8888"} {
 		if publicIPv4(net.ParseIP(ip)) {

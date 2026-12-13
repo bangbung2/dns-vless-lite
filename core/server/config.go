@@ -10,18 +10,24 @@ import (
 	"strings"
 )
 
+type Account struct {
+	Name string `json:"name"`
+	UUID string `json:"uuid"`
+}
+
 type Config struct {
-	Listen      string `json:"listen"`
-	AltListen   string `json:"altListen"`
-	Domain      string `json:"domain"`
-	Nameserver  string `json:"nameserver"`
-	UUID        string `json:"uuid"`
-	MaxUDP      int    `json:"maxUDP"`
-	Window      int    `json:"window"`
-	MaxSessions int    `json:"maxSessions"`
-	MaxStreams  int    `json:"maxStreams"`
-	Workers     int    `json:"workers"`
-	MaxQPS      int    `json:"maxQPS"`
+	Listen      string    `json:"listen"`
+	AltListen   string    `json:"altListen"`
+	Domain      string    `json:"domain"`
+	Nameserver  string    `json:"nameserver"`
+	UUID        string    `json:"uuid"`
+	Accounts    []Account `json:"accounts,omitempty"`
+	MaxUDP      int       `json:"maxUDP"`
+	Window      int       `json:"window"`
+	MaxSessions int       `json:"maxSessions"`
+	MaxStreams  int       `json:"maxStreams"`
+	Workers     int       `json:"workers"`
+	MaxQPS      int       `json:"maxQPS"`
 }
 
 func (c *Config) Defaults() {
@@ -51,6 +57,37 @@ func (c *Config) Defaults() {
 	}
 	c.Domain = strings.ToLower(strings.TrimSuffix(c.Domain, "."))
 	c.Nameserver = strings.ToLower(strings.TrimSuffix(c.Nameserver, "."))
+	for i := range c.Accounts {
+		c.Accounts[i].Name = strings.ToLower(strings.TrimSpace(c.Accounts[i].Name))
+		c.Accounts[i].UUID = strings.ToLower(strings.TrimSpace(c.Accounts[i].UUID))
+	}
+}
+func (c Config) AuthUUIDs() []string {
+	seen := make(map[string]bool)
+	out := make([]string, 0, len(c.Accounts)+1)
+	add := func(u string) {
+		u = strings.ToLower(strings.TrimSpace(u))
+		if u != "" && !seen[u] {
+			seen[u] = true
+			out = append(out, u)
+		}
+	}
+	add(c.UUID)
+	for _, a := range c.Accounts {
+		add(a.UUID)
+	}
+	return out
+}
+func validAccountName(name string) bool {
+	if len(name) < 1 || len(name) > 32 {
+		return false
+	}
+	for _, ch := range name {
+		if !((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_') {
+			return false
+		}
+	}
+	return name[0] != '-'
 }
 func (c Config) Validate() error {
 	if c.Domain == "" || c.Nameserver == "" {
@@ -87,6 +124,28 @@ func (c Config) Validate() error {
 	}
 	if !validUUID(c.UUID) {
 		return errors.New("invalid account UUID")
+	}
+	if len(c.Accounts) > 16 {
+		return errors.New("maximum 16 named accounts")
+	}
+	seen := map[string]bool{strings.ToLower(c.UUID): true}
+	names := map[string]bool{"utama": true}
+	for _, a := range c.Accounts {
+		if !validAccountName(a.Name) {
+			return errors.New("account name must be 1..32 lowercase letters, digits, dash or underscore")
+		}
+		if names[a.Name] {
+			return errors.New("duplicate account name")
+		}
+		names[a.Name] = true
+		if !validUUID(a.UUID) {
+			return errors.New("invalid account UUID")
+		}
+		key := strings.ToLower(a.UUID)
+		if seen[key] {
+			return errors.New("duplicate account UUID")
+		}
+		seen[key] = true
 	}
 	host, port, e := net.SplitHostPort(c.Listen)
 	if e != nil || net.ParseIP(host) == nil || net.ParseIP(host).To4() == nil {

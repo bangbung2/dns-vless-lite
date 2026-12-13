@@ -1,0 +1,27 @@
+[Unit]
+Description=DNS VLESS Lite web panel (public Basic auth)
+After=network-online.target dns-vless-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/bin/dns-vless-panel.py
+Environment=VLESS_CONFIG=/etc/dns-vless-server/config.json
+Environment=VLESS_BIN=/usr/local/bin/dns-vless-server
+Environment=VLESS_SERVICE=dns-vless-server.service
+Environment=VLESS_PANEL_PASSWD=/etc/dns-vless-panel/htpasswd
+Environment=VLESS_PANEL_LISTEN=0.0.0.0:80,0.0.0.0:8080
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/etc/dns-vless-server /etc/dns-vless-panel
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

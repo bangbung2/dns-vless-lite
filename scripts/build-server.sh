@@ -12,6 +12,8 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o "$D
 cp "$ROOT/server/install.sh" "$DEST/install-dns-vless-server.sh"
 cp "$ROOT/server/dns-vlessctl" "$DEST/dns-vlessctl"
 cp "$ROOT/server/dns-vless-server.service" "$DEST/dns-vless-server.service"
+cp "$ROOT/server/dns-vless-panel.py" "$DEST/dns-vless-panel.py"
+cp "$ROOT/server/dns-vless-panel.service" "$DEST/dns-vless-panel.service"
 cp "$ROOT/server/README.md" "$DEST/README-server.md"
 python3 - "$ROOT" "$DEST" <<'PY'
 from pathlib import Path
