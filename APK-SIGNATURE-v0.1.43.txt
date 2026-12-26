@@ -1,0 +1,6 @@
+APK Signature Fingerprint — v0.1.43
+Signer certificate SHA-256: daed2fe25d568e979f6e29e9d36001fbb2cecf8b51451cebdb9fc2a8b9b9f13f
+Keystore alias: dns-vless-lite (JKS, RSA 3072)
+Signature schemes: v2 + v3 (v1 disabled)
+Sama dengan rilis sebelumnya -> update langsung dari v0.1.42 (tanpa uninstall)
+Dibangun: versionCode 44, versionName 0.1.43, compileSdk 35, NDK r27c

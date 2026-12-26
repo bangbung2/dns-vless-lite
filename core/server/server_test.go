@@ -20,8 +20,23 @@ import (
 )
 
 func fixtureConfig() Config {
-	return Config{Listen: "127.0.0.1:0", Domain: "tunnel.example.invalid", Nameserver: "ns1.example.invalid", UUID: "11111111-1111-1111-1111-111111111111"}
+	// AltListen must not fall back to the real 0.0.0.0:5300 default: the test
+	// packages run in parallel, so two fixtures would fight over that port.
+	// It still has to differ from Listen, so take a real ephemeral port.
+	return Config{Listen: "127.0.0.1:0", AltListen: freeUDPAddr(), Domain: "tunnel.example.invalid", Nameserver: "ns1.example.invalid", UUID: "11111111-1111-1111-1111-111111111111"}
 }
+// freeUDPAddr reserves and releases an ephemeral UDP port so the fixture gets a
+// concrete address that is not the shared 5300 default.
+func freeUDPAddr() string {
+	c, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		return "127.0.0.1:0"
+	}
+	addr := c.LocalAddr().String()
+	c.Close()
+	return addr
+}
+
 func runFixture(t *testing.T, s *Server) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
