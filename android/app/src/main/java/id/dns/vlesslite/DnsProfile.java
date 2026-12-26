@@ -6,8 +6,24 @@ public final class DnsProfile {
  public static final Map<String,Integer> QUERY_TYPES;
  static {
   LinkedHashMap<String,Integer> m=new LinkedHashMap<>();
-  String[] names={"A","NS","MD","MF","CNAME","SOA","MB","MG","MR","NULL","WKS","PTR","HINFO","MINFO","MX","TXT","RP","AFSDB","RT","PX","AAAA","SRV","NAPTR","KX","CERT","DNAME","DS","SSHFP","IPSECKEY","RRSIG","NSEC","DNSKEY","DHCID","TLSA","SMIMEA","HIP","CDS","CDNSKEY","OPENPGPKEY","SPF","URI","CAA"};
-  int[] codes={1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,26,28,33,35,36,37,39,43,44,45,46,47,48,49,52,53,55,59,60,61,99,256,257};
+  String[] names={
+   "A", "NS", "MD", "MF", "CNAME", "SOA", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO",
+   "MINFO", "MX", "TXT", "RP", "AFSDB", "X25", "ISDN", "RT", "NSAP", "NSAP-PTR", "SIG", "KEY",
+   "PX", "GPOS", "AAAA", "LOC", "NXT", "EID", "NIMLOC", "SRV", "ATMA", "NAPTR", "KX", "CERT",
+   "A6", "DNAME", "SINK", "OPT", "APL", "DS", "SSHFP", "IPSECKEY", "RRSIG", "NSEC", "DNSKEY",
+   "DHCID", "NSEC3", "NSEC3PARAM", "TLSA", "SMIMEA", "HIP", "NINFO", "RKEY", "TALINK", "CDS",
+   "CDNSKEY", "OPENPGPKEY", "CSYNC", "ZONEMD", "SVCB", "HTTPS", "DSYNC", "HHIT", "BRID",
+   "UNECE", "ISO", "SPF", "UINFO", "UID", "GID", "UNSPEC", "NID", "L32", "L64", "LP", "EUI48",
+   "EUI64", "TKEY", "TSIG", "IXFR", "AXFR", "MAILB", "MAILA", "ANY", "URI", "CAA", "AVC", "DOA",
+   "AMTRELAY", "RESINFO", "WALLET", "CLA", "IPN", "TA", "DLV"
+  };
+  int[] codes={
+   1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
+   26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48,
+   49, 50, 51, 52, 53, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 99, 100,
+   101, 102, 103, 104, 105, 106, 107, 108, 109, 249, 250, 251, 252, 253, 254, 255, 256, 257,
+   258, 259, 260, 261, 262, 263, 264, 32768, 32769
+  };
   for(int i=0;i<names.length;i++)m.put(names[i],codes[i]);QUERY_TYPES=Collections.unmodifiableMap(m);
  }
  private DnsProfile(String id,String h,int p,String d,String dns,String q,String t,String u){uuid=id;host=h;port=p;domain=d;resolver=dns;qtype=q;transport=t;utls=u;}

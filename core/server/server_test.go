@@ -7,6 +7,7 @@ import (
 	"dnsvlesslite/dns"
 	"dnsvlesslite/engine"
 	"dnsvlesslite/turbotunnel"
+	"encoding/base32"
 	"encoding/binary"
 	"io"
 	"net"
@@ -357,5 +358,84 @@ func TestStopCancelsIdleOutbound(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("idle outbound prevented shutdown")
+	}
+}
+
+// carrierQuery builds a syntactically valid upstream query name for the given
+// record type, so response() reaches the carrier-selection code instead of
+// bouncing on NXDOMAIN.
+func carrierQuery(t *testing.T, zone dns.Name, qtype uint16) []byte {
+	t.Helper()
+	pkt := make([]byte, 24)
+	pkt[4] = 81 // KCP cmdPush, the only command upstream() accepts
+	decoded := append(bytes.Repeat([]byte{0x11}, 8), byte(len(pkt)))
+	decoded = append(decoded, pkt...)
+	enc := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(decoded)
+	labels := make([]string, 0, len(zone)+1)
+	labels = append(labels, strings.ToLower(enc))
+	for _, l := range zone {
+		labels = append(labels, string(l))
+	}
+	name, err := dns.ParseName(strings.Join(labels, "."))
+	if err != nil {
+		t.Fatalf("query name: %v", err)
+	}
+	m := dns.Message{ID: 0x4242, Flags: 0x0100, Question: []dns.Question{{Name: name, Type: qtype, Class: 1}}}
+	wire, err := m.WireFormat()
+	if err != nil {
+		t.Fatalf("query wire: %v", err)
+	}
+	return wire
+}
+
+// TestServerAnswersInRequestedCarrier is the end-to-end proof that the server
+// honours a requested record type instead of answering everything with TXT.
+func TestServerAnswersInRequestedCarrier(t *testing.T) {
+	s, err := New(fixtureConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runFixture(t, s)
+	zone, _ := dns.ParseName(fixtureConfig().Domain)
+
+	for _, qt := range dns.QTypes {
+		if qt.Class == dns.CarrierNone {
+			continue
+		}
+		reply := s.response(carrierQuery(t, zone, qt.Code), false)
+		if reply == nil {
+			t.Fatalf("%s: no response", qt.Name)
+		}
+		m, err := dns.MessageFromWireFormat(reply)
+		if err != nil {
+			t.Fatalf("%s: bad response: %v", qt.Name, err)
+		}
+		if len(m.Answer) != 1 {
+			t.Fatalf("%s: %d answers, want 1", qt.Name, len(m.Answer))
+		}
+		if m.Answer[0].Type != qt.Code {
+			t.Fatalf("%s: answered as type %d, not %d", qt.Name, m.Answer[0].Type, qt.Code)
+		}
+	}
+}
+
+// TestServerFallsBackToTXTForNonCarriers keeps the documented fallback: a valid
+// query type that cannot frame a packet stream is answered as TXT, which every
+// client in the field can read.
+func TestServerFallsBackToTXTForNonCarriers(t *testing.T) {
+	s, err := New(fixtureConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runFixture(t, s)
+	zone, _ := dns.ParseName(fixtureConfig().Domain)
+	for _, code := range []uint16{1, 28, 255, 252} { // A, AAAA, ANY, AXFR
+		m, err := dns.MessageFromWireFormat(s.response(carrierQuery(t, zone, code), false))
+		if err != nil || len(m.Answer) != 1 {
+			t.Fatalf("type %d: unusable response", code)
+		}
+		if m.Answer[0].Type != 16 {
+			t.Fatalf("type %d answered as %d, want TXT fallback", code, m.Answer[0].Type)
+		}
 	}
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"dnsvlesslite/dns"
 	"dnsvlesslite/server"
 	"encoding/json"
 	"flag"
@@ -61,10 +62,10 @@ func run() int {
 	}
 	if *profile {
 		kind := strings.ToUpper(*qtype)
-		ok := false
-		for _, v := range []string{"SPF", "URI", "CAA", "DNSKEY", "NULL", "TXT"} {
-			ok = ok || kind == v
-		}
+		// Record types come from the shared table; the CLI must not carry its
+		// own shorter list.
+		info, known := dns.QTypeByName(kind)
+		ok := known && dns.CanCarry(info.Code)
 		resolverText := strings.TrimSpace(*resolver)
 		if resolverText == "" {
 			listenHost, _, listenErr := net.SplitHostPort(cfg.Listen)

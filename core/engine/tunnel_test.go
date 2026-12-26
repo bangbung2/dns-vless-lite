@@ -273,12 +273,24 @@ func TestCandidateDNSVlessVerifiedTLS(t *testing.T) {
 }
 func TestConfigRejectsUnsupported(t *testing.T) {
 	valid := Config{UUID: "11111111-1111-1111-1111-111111111111", Domain: "tunnel.example.invalid", Resolver: "127.0.0.1:53", QType: "NULL"}
-	for _, q := range []string{"A", "AAAA", "CNAME", "bogus"} {
+	// A and AAAA are valid query types whose RDATA cannot frame a packet
+	// stream, so the core must still refuse them. CNAME and MX can carry
+	// payload in their RDATA name, so they must now be accepted.
+	for _, q := range []string{"A", "AAAA", "bogus", ""} {
 		c := valid
 		c.QType = q
 		if tun, e := New(c); e == nil {
 			tun.Close()
 			t.Fatalf("accepted unsupported %s", q)
+		}
+	}
+	for _, q := range []string{"CNAME", "MX", "SRV", "TXT", "caa", "Ptr"} {
+		c := valid
+		c.QType = q
+		if tun, e := New(c); e != nil {
+			t.Fatalf("carrier type %s rejected: %v", q, e)
+		} else {
+			tun.Close()
 		}
 	}
 	c := valid

@@ -25,7 +25,17 @@ HTPASSWD = os.environ.get("VLESS_PANEL_PASSWD", "/etc/dns-vless-panel/htpasswd")
 LISTEN = os.environ.get("VLESS_PANEL_LISTEN", "0.0.0.0:80,0.0.0.0:8080")
 PANEL_VERSION = "panel/1.2.0"
 
-Q_TYPES = ["TXT", "SPF", "URI", "NULL", "CAA", "DNSKEY"]
+# Generated from core/dns/qtype.go by `go run ./cmd/qtypegen shell`.
+# Only carrier-capable types are offered; core/dns/table_test.go fails on drift.
+Q_TYPES = [
+    "NS", "MD", "MF", "CNAME", "MB", "MG", "MR", "NULL", "WKS", "PTR", "HINFO", "MX",
+    "TXT", "AFSDB", "X25", "ISDN", "RT", "NSAP", "NSAP-PTR", "SIG", "KEY", "GPOS", "EID",
+    "NIMLOC", "SRV", "ATMA", "KX", "CERT", "DNAME", "SINK", "DS", "SSHFP", "IPSECKEY",
+    "RRSIG", "DNSKEY", "DHCID", "TLSA", "SMIMEA", "HIP", "NINFO", "RKEY", "CDS", "CDNSKEY",
+    "OPENPGPKEY", "ZONEMD", "SVCB", "HTTPS", "DSYNC", "HHIT", "BRID", "UNECE", "ISO",
+    "SPF", "UINFO", "UID", "GID", "UNSPEC", "NID", "L32", "L64", "LP", "URI", "CAA", "AVC",
+    "DOA", "AMTRELAY", "RESINFO", "WALLET", "CLA", "IPN", "TA", "DLV",
+]
 DNS_LABEL = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 ACCOUNT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")

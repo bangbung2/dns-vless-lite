@@ -19,7 +19,7 @@ APK tersedia di halaman Releases:
 
 ## Server sendiri (baru)
 
-Server Linux siap pakai tersedia di [panduan server](server/README.md). Cocok dengan APK ini, Mode2, keenam QTYPE, TCP+UDP. Installer Ubuntu/Debian menghasilkan akun baru di VPS; tidak memakai akun pihak lain. Rilis server terpisah: [server-v0.1.0](https://github.com/bangbung2/dns-vless-lite/releases/tag/server-v0.1.0). Public UDP53/TCP53 dan delegasi DNS A+NS wajib. Bukan Cloudflare Worker/Railway TCP-only ingress, dan bukan jaminan 30Mbps.
+Server Linux siap pakai tersedia di [panduan server](server/README.md). Cocok dengan APK ini, Mode2, seluruh tipe record yang bisa membawa data, TCP+UDP. Installer Ubuntu/Debian menghasilkan akun baru di VPS; tidak memakai akun pihak lain. Rilis server terpisah: [server-v0.1.0](https://github.com/bangbung2/dns-vless-lite/releases/tag/server-v0.1.0). Public UDP53/TCP53 dan delegasi DNS A+NS wajib. Bukan Cloudflare Worker/Railway TCP-only ingress, dan bukan jaminan 30Mbps.
 
 ## Cara pakai
 
@@ -45,11 +45,18 @@ Layanan foreground dan partial CPU wake lock membantu sesi aktif saat layar mati
 
 ## Cek DNS resolver
 
-Tombol **Cek DNS resolver (TXT google.com)** di Beranda mengirim satu query TXT ke resolver dan port yang sedang dipilih (timeout 3 detik, satu kali coba — sama dengan `dig @resolver google.com TXT +time=3 +tries=1`). Hasilnya: latensi dan isi TXT bila aktif, status NODATA bila resolver menjawab tanpa TXT, atau penyebab gagal (resolver mati, port 53 diblokir, jaringan lambat). Saat VPN aktif, cek keluar langsung ke resolver (di luar tunnel) agar hasilnya mencerminkan jalur jaringan asli. Cek ini tidak mengubah pengaturan dan tidak memutus VPN.
+Tombol **Cek DNS resolver (QTYPE terpilih)** di Beranda mengirim satu query dengan QTYPE yang sedang dipilih ke resolver dan port yang sedang dipilih (timeout 3 detik, satu kali coba — sama dengan `dig @resolver google.com <QTYPE> +time=3 +tries=1`). Hasilnya **satu baris**: `8.8.4.4:53  AKTIF · 87 ms · TXT: "…"`, `NODATA` bila resolver menjawab tanpa data, atau `GAGAL · 87 ms · timeout 3 dtk`. Saat VPN aktif, cek keluar langsung ke resolver (di luar tunnel) agar hasilnya mencerminkan jalur jaringan asli. Cek ini tidak mengubah pengaturan dan tidak memutus VPN.
+
+Untuk memeriksa semua tipe record sekaligus (UDP dan TCP), pakai skrip di `android/app/src/main/assets/scripts/slowdns-qtype-check.sh` — satu baris per tipe, jadi tidak melebar di layar HP:
+
+```
+./slowdns-qtype-check.sh 8.8.4.4              # resolver publik
+./slowdns-qtype-check.sh 8.8.4.4 zone.tunnel.anda   # zone tunnel sendiri
+```
 
 ## Fitur dan batas
 
-- Transport tunnel ke resolver: **UDP DNS**, QTYPE SPF/URI/CAA/DNSKEY/NULL/TXT, resolver dapat diubah.
+- Transport tunnel ke resolver: **UDP DNS**, 72 tipe record yang bisa membawa data (TXT/SPF/NULL/DNSKEY/URI/CAA/NS/CNAME/MX/SRV/DNAME/SVCB/HTTPS/DS/TLSA/OPENPGPKEY/…), resolver dapat diubah. Daftar lengkap 98 tipe ada di `core/dns/qtype.go`; tipe yang tidak bisa membawa data (A, AAAA, SOA, AXFR, IXFR, ANY, meta) tetap bisa di-query dan dijawab TXT.
 - Trafik aplikasi TCP serta **UDP IPv4 melalui VLESS command 2**. Satu stream per tujuan UDP mempertahankan batas datagram dan mendukung banyak balasan.
 - DNS HP melewati kebijakan kompatibilitas IPv4 yang sama untuk UDP maupun TCP. Resolver virtual Android `198.18.0.2` diteruskan melalui VLESS ke `1.1.1.1:53`; bukan DNS langsung/bypass.
 - AAAA/SVCB/HTTPS di DNS HP diberi NOERROR/NODATA untuk menghindari IPv6 yang gagal pada jalur akun yang diuji. QTYPE tunnel luar tidak terpengaruh. Ini bukan DNSSEC validator.

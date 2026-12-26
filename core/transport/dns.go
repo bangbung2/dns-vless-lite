@@ -106,19 +106,16 @@ func NewDNSPacketConn(transport net.PacketConn, addr net.Addr, domain dns.Name, 
 	return c
 }
 
-// dnsResponsePayload extracts the downstream payload of a DNS response, encoded
-// supportedClient reports whether the server may answer with this record type.
-func supportedClient(t uint16) bool {
-	switch t {
-	case 10, 16, 48, 99, 256, 257:
-		return true
-	}
-	return false
-}
-
-// into the RDATA of a TXT RR. It returns nil if the message doesn't pass format
-// checks, or if the name in its Question entry is not a subdomain of domain.
-func dnsResponsePayload(resp *dns.Message, domain dns.Name, qtype uint16) []byte {
+// dnsResponsePayload extracts the downstream payload of a DNS response.
+//
+// raw is the message exactly as it arrived, because name-carrying RDATA (NS,
+// CNAME, MX, SRV, ...) may have been rewritten by an intermediary into a
+// compression pointer, which cannot be resolved from the parsed record alone.
+//
+// The decoder follows the answer's own record type rather than qtype, so a
+// server that falls back to TXT for a type it cannot encode still works, and so
+// a future server-side carrier does not require a client change.
+func dnsResponsePayload(resp *dns.Message, domain dns.Name, qtype uint16, raw []byte) []byte {
 	if resp.Flags&0x8000 != 0x8000 {
 		// QR != 1, this is not a response.
 		return nil
@@ -132,54 +129,167 @@ func dnsResponsePayload(resp *dns.Message, domain dns.Name, qtype uint16) []byte
 	}
 	answer := resp.Answer[0]
 
-	_, ok := answer.Name.TrimSuffix(domain)
-	if !ok {
+	if _, ok := answer.Name.TrimSuffix(domain); !ok {
 		// Not the name we are expecting.
 		return nil
 	}
 
-	if !supportedClient(answer.Type) {
+	info, known := dns.QTypeByCode(answer.Type)
+	if !known || info.Class == dns.CarrierNone {
+		// Not a record type we can read payload from.
 		return nil
 	}
-	var payload []byte
-	var err error
-	switch answer.Type {
-	case dns.RRTypeTXT, 99: // SPF uses the TXT character-string RDATA format.
-		payload, err = dns.DecodeRDataTXT(answer.Data)
-	case 10:
-		payload = answer.Data // RFC1035 NULL: binary RDATA.
-	case 48: // DNSKEY's four fixed bytes precede binary tunnel payload.
-		if len(answer.Data) < 4 {
-			return nil
-		}
-		payload = answer.Data[4:]
-	case 256: // Observed URI: priority/weight + character-strings of base32.
-		if len(answer.Data) < 4 {
-			return nil
-		}
-		var encoded []byte
-		encoded, err = dns.DecodeRDataTXT(answer.Data[4:])
-		if err == nil {
-			payload, err = base32Encoding.DecodeString(string(bytes.ToUpper(encoded)))
-		}
-	case 257: // Observed CAA: flags/tag, then unpadded base32 value.
-		if len(answer.Data) < 2 {
-			return nil
-		}
-		offset := 2 + int(answer.Data[1])
-		if offset > len(answer.Data) {
-			return nil
-		}
-		payload, err = base32Encoding.DecodeString(string(bytes.ToUpper(answer.Data[offset:])))
+	if len(answer.Data) < len(info.Prefix) || !bytes.Equal(answer.Data[:len(info.Prefix)], info.Prefix) {
+		// A real record of this type that did not come from our server.
+		return nil
+	}
+	body := answer.Data[len(info.Prefix):]
 
-	default:
-		return nil
+	switch info.Class {
+	case dns.CarrierRaw:
+		// RFC 3597 / RFC 1035 NULL: binary RDATA, use as-is.
+		return body
+	case dns.CarrierCharStr:
+		payload, err := dns.DecodeRDataTXT(body)
+		if err != nil {
+			return nil
+		}
+		return payload
+	case dns.CarrierBase32:
+		text := body
+		if info.Chunked {
+			if b, err := dns.DecodeRDataTXT(body); err == nil {
+				text = b
+			}
+		} else if b, err := dns.DecodeRDataTXT(body); err == nil && len(b) == 0 {
+			text = b
+		}
+		payload, err := base32Encoding.DecodeString(string(bytes.ToUpper(text)))
+		if err != nil {
+			return nil
+		}
+		return payload
+	case dns.CarrierName:
+		labels, ok := rdataNameLabels(raw, resp, domain, len(info.Prefix))
+		if !ok {
+			return nil
+		}
+		payload, err := dns.PayloadFromLabels(labels)
+		if err != nil {
+			return nil
+		}
+		return payload
 	}
-	if err != nil {
-		return nil
-	}
+	return nil
+}
 
-	return payload
+// rdataNameLabels reads the labels of the first answer record's RDATA name from
+// the raw message, strips the tunnel zone suffix, and returns what is left.
+func rdataNameLabels(raw []byte, resp *dns.Message, domain dns.Name, skip int) ([][]byte, bool) {
+	off, ok := answerRDataOffset(raw, len(resp.Question))
+	if !ok {
+		return nil, false
+	}
+	// Fixed fields of the record type (MX preference, SRV priority/weight/port,
+	// ...) sit before the name.
+	off += skip
+	if off >= len(raw) {
+		return nil, false
+	}
+	labels, ok := readNameLabels(raw, off)
+	if !ok || len(labels) <= len(domain) {
+		return nil, false
+	}
+	suffix := labels[len(labels)-len(domain):]
+	for i := range domain {
+		if !bytes.EqualFold(suffix[i], domain[i]) {
+			return nil, false
+		}
+	}
+	return labels[:len(labels)-len(domain)], true
+}
+
+// answerRDataOffset returns the offset of the first answer record's RDATA.
+func answerRDataOffset(raw []byte, questions int) (int, bool) {
+	if len(raw) < 12 || questions < 0 {
+		return 0, false
+	}
+	if binary.BigEndian.Uint16(raw[6:8]) < 1 {
+		return 0, false
+	}
+	off := 12
+	for i := 0; i < questions; i++ {
+		next, ok := skipName(raw, off)
+		if !ok || next+4 > len(raw) {
+			return 0, false
+		}
+		off = next + 4
+	}
+	next, ok := skipName(raw, off)
+	if !ok || next+10 > len(raw) {
+		return 0, false
+	}
+	return next + 10, true
+}
+
+// skipName advances past a possibly compressed name and returns the offset of
+// the next field.
+func skipName(raw []byte, off int) (int, bool) {
+	for i := 0; i < 128; i++ {
+		if off >= len(raw) {
+			return 0, false
+		}
+		l := int(raw[off])
+		switch {
+		case l == 0:
+			return off + 1, true
+		case l&0xc0 == 0xc0:
+			if off+2 > len(raw) {
+				return 0, false
+			}
+			return off + 2, true
+		case l&0xc0 != 0:
+			return 0, false
+		}
+		off += 1 + l
+	}
+	return 0, false
+}
+
+// readNameLabels reads a name at off, following compression pointers inside raw.
+func readNameLabels(raw []byte, off int) ([][]byte, bool) {
+	var labels [][]byte
+	jumps := 0
+	for {
+		if off >= len(raw) {
+			return nil, false
+		}
+		l := int(raw[off])
+		switch {
+		case l == 0:
+			return labels, true
+		case l&0xc0 == 0xc0:
+			if off+2 > len(raw) {
+				return nil, false
+			}
+			jumps++
+			if jumps > 10 {
+				return nil, false
+			}
+			off = int(binary.BigEndian.Uint16(raw[off:off+2]) & 0x3fff)
+		case l&0xc0 != 0 || l > 63:
+			return nil, false
+		default:
+			if off+1+l > len(raw) {
+				return nil, false
+			}
+			labels = append(labels, raw[off+1:off+1+l])
+			off += 1 + l
+			if len(labels) > 20 {
+				return nil, false
+			}
+		}
+	}
 }
 
 // nextPacket reads the next length-prefixed packet from r. It returns a nil
@@ -250,7 +360,7 @@ func (c *DNSPacketConn) recvLoop(transport net.PacketConn) error {
 
 		c.received.Add(1)
 		c.lastRcode.Store(int64(resp.Flags & 15))
-		payload := dnsResponsePayload(&resp, c.domain, c.qtype)
+		payload := dnsResponsePayload(&resp, c.domain, c.qtype, buf[:n])
 
 		// Pull out the packets contained in the payload.
 		r := bytes.NewReader(payload)

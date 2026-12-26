@@ -73,7 +73,7 @@ public final class MainActivity extends Activity {
   selected.addView(text(entry.settings.profile.domain,13,MUTED,false));selected.addView(button("Ganti profil  ›",false,()->navigate(1)),wide());
   LinearLayout settings=card();settings.addView(text("PENGATURAN KONEKSI",11,MINT,true));
   resolver=addressField(DEFAULT_RESOLVER);resolver.setText(DEFAULT_RESOLVER);resolverPort=portField();fillResolver(entry.settings.resolver,resolver,resolverPort);addressPortRow(settings,"Resolver DNS",resolver,resolverPort);
-  dnsCheckButton=button("Cek DNS resolver (TXT google.com)",false,()->checkDns());settings.addView(dnsCheckButton,wide());
+  dnsCheckButton=button("Cek DNS resolver (QTYPE terpilih)",false,()->checkDns());settings.addView(dnsCheckButton,wide());
   settings.addView(button("Cek DNS bawaan operator",false,()->checkOperatorDns()),wide());
   dnsCheckText=text("",13,MUTED,false);dnsCheckText.setVisibility(View.GONE);settings.addView(dnsCheckText,wide());
   settings.addView(caption("QTYPE"));qtype=spinner(Settings.TYPES);for(int i=0;i<Settings.TYPES.length;i++)if(Settings.TYPES[i].equals(entry.settings.qtype))qtype.setSelection(i);settings.addView(qtype,wide());
@@ -236,6 +236,7 @@ public final class MainActivity extends Activity {
  @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
   if(requestCode==91){if(grantResults.length>0&&grantResults[0]==PackageManager.PERMISSION_GRANTED)tryRetryInstall();else{toast("Izin instalasi diperlukan untuk memakai update.");openInstallPermissionSettings();}}
  }
+ private String shortHost(String h){return h.indexOf(':')>=0?"["+h+"]":h;}
  private void tryRetryInstall(){if(pendingInstallPending&&pendingInstall!=null&&Build.VERSION.SDK_INT>=26&&checkSelfPermission(Manifest.permission.REQUEST_INSTALL_PACKAGES)==PackageManager.PERMISSION_GRANTED){File target=pendingInstall;pendingInstall=null;pendingInstallPending=false;try{AppUpdater.install(this,target);}catch(Exception e){toast("Gagal membuka instalasi: "+e.getMessage());}}}
  private void checkDns(){
   if(dnsChecking){toast("Cek DNS sedang berjalan");return;}
@@ -244,16 +245,20 @@ public final class MainActivity extends Activity {
   String portText=resolverPort.getText().toString().trim();
   int port;
   try{port=AccountFields.port(portText,"dnsPort");host=AccountFields.dnsHost(host,"dns");}catch(AccountFields.Invalid ex){toast(ex.getMessage());return;}
+  final String type=qtype==null?"TXT":qtype.getSelectedItem().toString();
+  final int typeCode=DnsProfile.QUERY_TYPES.containsKey(type)?DnsProfile.QUERY_TYPES.get(type):16;
   if(dnsCheckButton!=null)dnsCheckButton.setEnabled(false);
   dnsChecking=true;
-  if(dnsCheckText!=null){dnsCheckText.setVisibility(View.VISIBLE);dnsCheckText.setTextColor(MUTED);dnsCheckText.setText("Mengirim query TXT ke "+(host.indexOf(':')>=0?"["+host+"]":host)+":"+port+" …");}
+  if(dnsCheckText!=null){dnsCheckText.setVisibility(View.VISIBLE);dnsCheckText.setTextColor(MUTED);dnsCheckText.setText("Cek "+type+" google.com → "+shortHost(host)+":"+port+" …");}
   final String target=host;final int targetPort=port;
   new Thread(()->{
-   DnsCheck.Result r=DnsCheck.run(target,targetPort);
+   DnsCheck.Result r=DnsCheck.run(target,targetPort,type,typeCode);
    runOnUiThread(()->{
     dnsChecking=false;
     if(dnsCheckButton!=null)dnsCheckButton.setEnabled(true);
-    if(dnsCheckText!=null){dnsCheckText.setTextColor(r.ok?MINT:RED);dnsCheckText.setText("Resolver "+(target.indexOf(':')>=0?"["+target+"]":target)+":"+targetPort+"\n"+r.detail);}
+    // One line: resolver, verdict, latency and payload all on the same row so
+    // it never wraps on a phone screen.
+    if(dnsCheckText!=null){dnsCheckText.setTextColor(r.ok?MINT:RED);dnsCheckText.setText(shortHost(target)+":"+targetPort+"  "+r.detail);}
    });
   },"dns-check").start();
  }

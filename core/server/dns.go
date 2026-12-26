@@ -6,38 +6,18 @@ import (
 	"dnsvlesslite/turbotunnel"
 	"encoding/base32"
 	"encoding/binary"
-	"strings"
 	"time"
 )
 
 var b32 = base32.StdEncoding.WithPadding(base32.NoPadding)
 
-func supported(q uint16) bool {
-	switch q {
-	case 10, 16, 48, 99, 256, 257:
-		return true
-	}
-	return false
-}
+func supported(q uint16) bool { return dns.CanCarry(q) }
+
 // fallbackType picks a qtype the server can always encode when the requested
-// qtype is not supported. TXT (16) is the most widely forwarded record type
-// by DNS resolvers, so it is the safest fallback for tunnel data.
+// qtype cannot carry a packet stream. TXT (16) is the most widely forwarded
+// record type by DNS resolvers, so it is the safest fallback for tunnel data.
 func fallbackType() uint16 { return 16 }
-func encodeRData(q uint16, p []byte) []byte {
-	switch q {
-	case 10:
-		return p
-	case 16, 99:
-		return dns.EncodeRDataTXT(p)
-	case 48:
-		return append([]byte{1, 0, 3, 253}, p...)
-	case 256:
-		return append([]byte{0, 10, 0, 1}, dns.EncodeRDataTXT([]byte(strings.ToLower(b32.EncodeToString(p))))...)
-	case 257:
-		return append([]byte{0, 5, 'i', 's', 's', 'u', 'e'}, []byte(strings.ToLower(b32.EncodeToString(p)))...)
-	}
-	return nil
-}
+
 func wireName(n dns.Name) []byte {
 	var b []byte
 	for _, label := range n {
@@ -191,7 +171,7 @@ func (s *Server) response(query []byte, tcp bool) []byte {
 	}
 	p := s.hub.get(id, len(packets) > 0)
 	if p == nil {
-		r.Answer = []dns.RR{{Name: q.Name, Type: effType, Class: 1, Data: encodeRData(effType, nil)}}
+		r.Answer = []dns.RR{{Name: q.Name, Type: effType, Class: 1, Data: dns.EncodeCarrier(effType, nil, s.zone)}}
 		return finish()
 	}
 	for _, packet := range packets {
@@ -213,7 +193,7 @@ func (s *Server) response(query []byte, tcp bool) []byte {
 			case packet = <-p.outgoing:
 			default:
 				if len(payload) > 0 {
-					r.Answer[0].Data = encodeRData(effType, payload)
+					r.Answer[0].Data = dns.EncodeCarrier(effType, payload, s.zone)
 					return finish()
 				}
 				timer := time.NewTimer(200 * time.Microsecond)
@@ -230,7 +210,17 @@ func (s *Server) response(query []byte, tcp bool) []byte {
 		}
 		candidate := append(payload, byte(len(packet)>>8), byte(len(packet)))
 		candidate = append(candidate, packet...)
-		r.Answer[0].Data = encodeRData(effType, candidate)
+		data := dns.EncodeCarrier(effType, candidate, s.zone)
+		if data == nil {
+			// Payload no longer fits the requested carrier (name-class types
+			// have a much smaller ceiling than TXT). Send what already fits.
+			p.stash = packet
+			if len(payload) == 0 {
+				r.Flags |= 0x0200
+			}
+			break
+		}
+		r.Answer[0].Data = data
 		wire := send()
 		if len(wire) > budget {
 			p.stash = packet
@@ -241,6 +231,6 @@ func (s *Server) response(query []byte, tcp bool) []byte {
 		}
 		payload = candidate
 	}
-	r.Answer[0].Data = encodeRData(effType, payload)
+	r.Answer[0].Data = dns.EncodeCarrier(effType, payload, s.zone)
 	return finish()
 }

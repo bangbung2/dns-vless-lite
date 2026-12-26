@@ -8,8 +8,8 @@ public final class ProfileStoreTest {
  public static void main(String[] args)throws Exception{
   Context c=new Context();Vault.values.clear();ProfileStore empty=ProfileStore.load(c);check(empty.entries.isEmpty());check(empty.current()==null);
   Settings old=config("SPF","8.8.8.8:53");old.save(c);ProfileStore migrated=ProfileStore.load(c);check(migrated.entries.size()==1);check(migrated.current().settings.qtype.equals("SPF"));check(migrated.current().settings.resolver.equals("8.8.8.8:53"));check(migrated.current().settings.performance);
-  for(int i=1;i<30;i++)migrated.entries.add(new ProfileStore.Entry("test-"+i,"Profil "+i,config(Settings.TYPES[i%6],"1.1.1.1:53")));
-  migrated.selected="test-17";migrated.save(c);ProfileStore loaded=ProfileStore.load(c);check(loaded.entries.size()==30);check(loaded.current().name.equals("Profil 17"));check(loaded.current().settings.qtype.equals(Settings.TYPES[17%6]));
+  for(int i=1;i<30;i++)migrated.entries.add(new ProfileStore.Entry("test-"+i,"Profil "+i,config(Settings.TYPES[i%Settings.TYPES.length],"1.1.1.1:53")));
+  migrated.selected="test-17";migrated.save(c);ProfileStore loaded=ProfileStore.load(c);check(loaded.entries.size()==30);check(loaded.current().name.equals("Profil 17"));check(loaded.current().settings.qtype.equals(Settings.TYPES[17%Settings.TYPES.length]));
   loaded.entries.remove(loaded.current());loaded.selected=loaded.entries.get(0).id;loaded.save(c);check(ProfileStore.load(c).entries.size()==29);
   loaded.current().name="Nama baru";loaded.save(c);check(ProfileStore.load(c).current().name.equals("Nama baru"));
   loaded.selected="missing";loaded.save(c);check(ProfileStore.load(c).current()!=null);

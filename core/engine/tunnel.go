@@ -57,23 +57,16 @@ func New(c Config) (*Tunnel, error) {
 	if err != nil || len(id) != 16 {
 		return nil, errors.New("invalid account ID")
 	}
-	var q uint16
-	switch strings.ToUpper(c.QType) {
-	case "NULL":
-		q = 10
-	case "TXT":
-		q = 16
-	case "SPF":
-		q = 99
-	case "URI":
-		q = 256
-	case "CAA":
-		q = 257
-	case "DNSKEY":
-		q = 48
-	default:
-		return nil, errors.New("this core currently supports SPF, URI, CAA, DNSKEY, NULL and TXT")
+	// Record type comes from the shared table, so the core, the server and the
+	// app cannot disagree about which types exist.
+	info, ok := dns.QTypeByName(strings.TrimSpace(c.QType))
+	if !ok {
+		return nil, errors.New("unknown record type (QTYPE)")
 	}
+	if !dns.CanCarry(info.Code) {
+		return nil, errors.New("this record type cannot carry tunnel data: " + info.Name + " — " + info.Note)
+	}
+	q := info.Code
 	zone, err := dns.ParseName(c.Domain)
 	if err != nil {
 		return nil, errors.New("invalid DNS zone")
