@@ -1,4 +1,4 @@
-# DNS VLESS Server — 0.2.0
+# DNS VLESS Server — 0.3.0
 
 Server mandiri yang cocok dengan DNS VLESS Lite APK, **Mode 2**. Native Go, tanpa Xray/DeemXray binary dan tanpa database; panel web opsional memakai file config JSON yang sama. Ubuntu 24.04 pada VPS 1 CPU/1 GB adalah target awal.
 
@@ -12,7 +12,7 @@ Server mandiri yang cocok dengan DNS VLESS Lite APK, **Mode 2**. Native Go, tanp
 ## Instalasi di VPS
 
 ```
-curl -fL https://raw.githubusercontent.com/bangbung2/dns-vless-lite/server-v0.2.0/server/install.sh -o install-dns-vless.sh && bash install-dns-vless.sh
+curl -fL https://raw.githubusercontent.com/bangbung2/dns-vless-lite/server-v0.3.0/server/install.sh -o install-dns-vless.sh && bash install-dns-vless.sh
 ```
 
 Installer mengunduh binary siap pakai dan memeriksa SHA256; tidak mengompilasi Go di VPS 1 GB. Digest disajikan pada kanal HTTPS yang sama, bukan tanda tangan independen. Domain/IP dibaca interaktif; UUID baru dibuat pada VPS. Konfigurasi dan akun lama dipertahankan saat installer diulang.
@@ -73,7 +73,7 @@ dns-vlessctl tune fast
 
 ## Pengujian pengembangan
 
-`go vet ./...` dan `go test -race ./...` lulus. Server nyata lokal (bukan fixture server semu) diuji dengan inti klien APK untuk keenam QTYPE: control exchange -> UUID -> HTTPS dengan sertifikat diverifikasi dan payload48KB, lalu UDP dengan datagram0/1/31/1200/4096B. Tes lain mencakup UUID salah tidak pernah dial, kebijakan private/metadata, NS authoritative via TCP, TC/stash/TCP fallback, config bounds dan shutdown outbound idle. Ini tidak membuktikan delegasi DNS/firewall/kecepatan pada VPS pengguna.
+`go vet ./...` dan `go test -race ./...` lulus. Server nyata lokal (bukan fixture server semu) diuji dengan inti klien APK: control exchange -> UUID -> HTTPS dengan sertifikat diverifikasi dan payload48KB, lalu UDP dengan datagram0/1/31/1200/4096B. Sejak 0.3.0, pemilihan QTYPE diuji terpisah untuk **ke-72 tipe pembawa** (encode -> wire -> parse -> decode) plus fallback TXT untuk 26 tipe non-pembawa. Tes lain mencakup UUID salah tidak pernah dial, kebijakan private/metadata, NS authoritative via TCP, TC/stash/TCP fallback, config bounds dan shutdown outbound idle. Ini tidak membuktikan delegasi DNS/firewall/kecepatan pada VPS pengguna.
 
 Installer dan manager diperiksa sintaks Bash; unit diperiksa dengan systemd-analyze menggunakan path executable uji. Belum ada uji instalasi Ubuntu VM penuh; verifikasi VPS pengguna tetap wajib. Kode installer dapat dibaca sebelum dijalankan.
 
@@ -118,14 +118,29 @@ otomatis.
 
 ## Catatan versi
 
+### 0.3.0
+
+- **Semua tipe record**: server menerima 98 QTYPE dari registry IANA dan
+  menjawab dalam tipe yang diminta untuk 72 tipe yang bisa membawa data
+  (`raw`, `charstr`, `base32`, dan `name`). Rinciannya di
+  [QTYPE-ALL-TYPES.md](../QTYPE-ALL-TYPES.md).
+- 26 tipe yang tidak bisa membawa stream (A, AAAA, SOA, AXFR, IXFR, ANY, meta,
+  RDATA berukuran tetap) tetap diterima dan dijawab sebagai **TXT** — fallback
+  lama dipertahankan.
+- Tabel QTYPE kini satu sumber (`core/dns/qtype.go`) dan dipakai juga oleh
+  APK, iOS, panel, dan skrip checker; ada tes yang gagal bila tabel menyimpang.
+- Klien membaca RDATA nama dari wire mentah dan mengikuti pointer kompresi,
+  jadi NS/CNAME/MX/SRV tetap bekerja lewat resolver yang mengompresi.
+- Panel: pilihan QTYPE mengikuti 72 tipe pembawa, bukan 6.
+
 ### 0.2.0
 
 - Multi-UUID tetap didukung: field `uuid` utama plus array `accounts` bernama.
 - Profil tanpa flag `-resolver` memakai IPv4 `listen:53` langsung, sehingga bootstrap CLI/APK inti tetap teruji walau A record nameserver publik belum tersedia.
 - Panel web v1.2.0: form HTML tanpa JavaScript wajib, listener port 80 dan 8080, daftar akun, profil per akun, dan restart.
-- Uji langsung dari inti klien ke VDS produksi: keenam QTYPE berhasil sampai HTTPS `200` lewat jalur DNS langsung; jalur resolver publik tetap menunggu A record nameserver.
+- Uji langsung dari inti klien ke VDS produksi: keenam QTYPE awal berhasil sampai HTTPS `200` lewat jalur DNS langsung; jalur resolver publik tetap menunggu A record nameserver. Tipe baru (0.3.0) belum diuji di VPS.
 
-- Server 0.1.1: dukungan semua qtype + auto-adapt fallback.
+- Server 0.1.1: dukungan banyak qtype + auto-adapt fallback.
 - Kompatibel dengan klien DNS VLESS Lite v0.1.32 ke atas.
 
 ## Catatan versi 0.1.3

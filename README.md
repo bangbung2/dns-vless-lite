@@ -2,9 +2,10 @@
 
 Aplikasi VPN Android native Java ringan untuk akun DNSTT/VLESS. Tanpa WebView, iklan, analitik, atau akun bawaan.
 
-**Versi kode Android: 0.1.13 — ping seperlunya (tanpa memakan kecepatan) dan cek DNS resolver.**
+**Versi kode Android: 0.1.43 — semua tipe record (QTYPE) dan cek DNS satu baris.**
 
 APK tersedia di halaman Releases:
+- [v0.1.43 — semua QTYPE + cek DNS satu baris](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.43)
 - [v0.1.13 — ping seperlunya & cek DNS](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.13)
 - [v0.1.12 — keepalive & ping HTTPS](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.12)
 - [v0.1.11 — pilih APK v7a / v8a / Universal](https://github.com/bangbung2/dns-vless-lite/releases/tag/v0.1.11)
@@ -121,6 +122,7 @@ Go harus tersedia di PATH. Set `android/local.properties` jika SDK tidak terdete
 
 ## Riwayat singkat
 
+- **0.1.43:** 98 QTYPE dari satu tabel untuk server, core, APK, iOS, dan panel; 72 tipe bisa membawa data (raw/charstr/base32/name), 26 tipe dijawab TXT; decoder mengikuti pointer kompresi; cek DNS resolver ikut QTYPE terpilih dan tampil satu baris; checker semua tipe UDP+TCP. Lihat [QTYPE-ALL-TYPES.md](QTYPE-ALL-TYPES.md).
 - **0.1.4:** URI/CAA/DNSKEY, pilihan buffer throughput opt-in, diagnostik QTYPE/Mode/window, tes codec/transfer besar.
 - **0.1.3:** UDP IPv4 melalui VLESS, lifecycle/limit per-flow, penghitung UDP.
 - **0.1.2:** mode kompatibilitas IPv4, DNS virtual/filter, penghitung trafik langsung. Pengguna mengonfirmasi web terbuka.
