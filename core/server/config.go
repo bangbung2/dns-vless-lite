@@ -16,9 +16,14 @@ type Account struct {
 }
 
 type Config struct {
-	Listen      string    `json:"listen"`
-	AltListen   string    `json:"altListen"`
-	Domain      string    `json:"domain"`
+	Listen    string `json:"listen"`
+	AltListen string `json:"altListen"`
+	Domain    string `json:"domain"`
+	// Domains lists every tunnel zone this instance serves. Domain is kept as
+	// the primary (and as the single-zone shorthand); Domains is what the
+	// response path actually matches against, so one process can serve several
+	// delegated subdomains on the same IP.
+	Domains     []string  `json:"domains,omitempty"`
 	Nameserver  string    `json:"nameserver"`
 	UUID        string    `json:"uuid"`
 	Accounts    []Account `json:"accounts,omitempty"`
@@ -57,6 +62,20 @@ func (c *Config) Defaults() {
 	}
 	c.Domain = strings.ToLower(strings.TrimSuffix(c.Domain, "."))
 	c.Nameserver = strings.ToLower(strings.TrimSuffix(c.Nameserver, "."))
+	zoneSeen := make(map[string]bool, len(c.Domains)+1)
+	merged := make([]string, 0, len(c.Domains)+1)
+	for _, d := range append([]string{c.Domain}, c.Domains...) {
+		d = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(d), "."))
+		if d == "" || zoneSeen[d] {
+			continue
+		}
+		zoneSeen[d] = true
+		merged = append(merged, d)
+	}
+	c.Domains = merged
+	if len(merged) > 0 {
+		c.Domain = merged[0]
+	}
 	for i := range c.Accounts {
 		c.Accounts[i].Name = strings.ToLower(strings.TrimSpace(c.Accounts[i].Name))
 		c.Accounts[i].UUID = strings.ToLower(strings.TrimSpace(c.Accounts[i].UUID))
@@ -93,7 +112,14 @@ func (c Config) Validate() error {
 	if c.Domain == "" || c.Nameserver == "" {
 		return errors.New("domain and nameserver are required")
 	}
-	for _, name := range []string{c.Domain, c.Nameserver} {
+	if len(c.Domains) > 8 {
+		return errors.New("maximum 8 tunnel domains")
+	}
+	zoneNames := append([]string{}, c.Domains...)
+	if len(zoneNames) == 0 {
+		zoneNames = []string{c.Domain}
+	}
+	for _, name := range append(zoneNames, c.Nameserver) {
 		if len(name) > 253 || !strings.Contains(name, ".") {
 			return errors.New("invalid DNS name")
 		}
@@ -111,16 +137,18 @@ func (c Config) Validate() error {
 			return errors.New("invalid DNS name")
 		}
 	}
-	if c.Nameserver == c.Domain || strings.HasSuffix(c.Nameserver, "."+c.Domain) {
-		return errors.New("nameserver host must be outside the delegated tunnel subdomain")
-	}
-	zone, _ := dns.ParseName(c.Domain)
-	capacity := 254
-	for _, label := range zone {
-		capacity -= len(label) + 1
-	}
-	if (capacity*63/64)*5/8-13 < 80 {
-		return errors.New("tunnel domain is too long for client")
+	for _, domain := range zoneNames {
+		if c.Nameserver == domain || strings.HasSuffix(c.Nameserver, "."+domain) {
+			return errors.New("nameserver host must be outside the delegated tunnel subdomain")
+		}
+		zone, _ := dns.ParseName(domain)
+		capacity := 254
+		for _, label := range zone {
+			capacity -= len(label) + 1
+		}
+		if (capacity*63/64)*5/8-13 < 80 {
+			return errors.New("tunnel domain is too long for client: " + domain)
+		}
 	}
 	if !validUUID(c.UUID) {
 		return errors.New("invalid account UUID")
@@ -196,5 +224,9 @@ func (c Config) MTU() int {
 	return 480
 }
 func (c Config) Summary() string {
-	return fmt.Sprintf("DNS/VLESS server: UDP+TCP DNS (port %s + alias %s), mode2, window=%d, maxUDP=%d, sessions=%d, streams=%d", c.Listen, c.AltListen, c.Window, c.MaxUDP, c.MaxSessions, c.MaxStreams)
+	zones := c.Domains
+	if len(zones) == 0 {
+		zones = []string{c.Domain}
+	}
+	return fmt.Sprintf("DNS/VLESS server: UDP+TCP DNS (port %s + alias %s), mode2, window=%d, maxUDP=%d, sessions=%d, streams=%d, zones=%d (%s)", c.Listen, c.AltListen, c.Window, c.MaxUDP, c.MaxSessions, c.MaxStreams, len(zones), strings.Join(zones, ", "))
 }

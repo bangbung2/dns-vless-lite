@@ -25,6 +25,7 @@ func fixtureConfig() Config {
 	// It still has to differ from Listen, so take a real ephemeral port.
 	return Config{Listen: "127.0.0.1:0", AltListen: freeUDPAddr(), Domain: "tunnel.example.invalid", Nameserver: "ns1.example.invalid", UUID: "11111111-1111-1111-1111-111111111111"}
 }
+
 // freeUDPAddr reserves and releases an ephemeral UDP port so the fixture gets a
 // concrete address that is not the shared 5300 default.
 func freeUDPAddr() string {
@@ -452,5 +453,95 @@ func TestServerFallsBackToTXTForNonCarriers(t *testing.T) {
 		if m.Answer[0].Type != 16 {
 			t.Fatalf("type %d answered as %d, want TXT fallback", code, m.Answer[0].Type)
 		}
+	}
+}
+
+// TestServerServesMultipleDomains proves one process can serve several
+// delegated zones, which is what lets a single VPS answer for more than one
+// tunnel domain.
+func TestServerServesMultipleDomains(t *testing.T) {
+	cfg := fixtureConfig()
+	cfg.Domains = []string{cfg.Domain, "second.example.invalid", "deep.third.example.invalid"}
+	s, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runFixture(t, s)
+
+	for _, d := range cfg.Domains {
+		zone, err := dns.ParseName(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Payload query: must be answered in the requested carrier type.
+		m, err := dns.MessageFromWireFormat(s.response(carrierQuery(t, zone, 15), false))
+		if err != nil || len(m.Answer) != 1 {
+			t.Fatalf("%s: unusable response", d)
+		}
+		if m.Answer[0].Type != 15 {
+			t.Fatalf("%s: answered type %d, want MX 15", d, m.Answer[0].Type)
+		}
+		// Apex NS: each zone must name itself, not the primary zone.
+		q := dns.Message{ID: 9, Flags: 0x0100, Question: []dns.Question{{Name: zone, Type: 2, Class: 1}}}
+		wire, _ := q.WireFormat()
+		m, err = dns.MessageFromWireFormat(s.response(wire, false))
+		if err != nil || len(m.Answer) != 1 {
+			t.Fatalf("%s: no apex NS answer", d)
+		}
+		if got := m.Answer[0].Name.String(); got != d {
+			t.Fatalf("%s: apex NS owner is %q", d, got)
+		}
+	}
+
+	// A zone we do not serve must be refused, not answered from the primary.
+	outside, _ := dns.ParseName("nope.example.invalid")
+	q := dns.Message{ID: 10, Flags: 0x0100, Question: []dns.Question{{Name: outside, Type: 16, Class: 1}}}
+	wire, _ := q.WireFormat()
+	m, err := dns.MessageFromWireFormat(s.response(wire, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Rcode() != 5 {
+		t.Fatalf("unserved zone answered with rcode %d, want REFUSED 5", m.Rcode())
+	}
+}
+
+// TestConfigMultipleDomainsValidation covers the config side of multi-zone.
+func TestConfigMultipleDomainsValidation(t *testing.T) {
+	base := fixtureConfig()
+	base.Domains = []string{"a.example.invalid", "A.example.invalid.", "b.example.invalid"}
+	c := base
+	c.Defaults()
+	if err := c.Validate(); err != nil {
+		t.Fatalf("valid multi-zone config rejected: %v", err)
+	}
+	// Primary zone stays first, the extra zones follow, and a duplicate that
+	// differs only by case or a trailing dot collapses into one entry.
+	want := []string{base.Domain, "a.example.invalid", "b.example.invalid"}
+	if len(c.Domains) != len(want) {
+		t.Fatalf("zones = %v, want %v", c.Domains, want)
+	}
+	for i := range want {
+		if c.Domains[i] != want[i] {
+			t.Fatalf("zones = %v, want %v", c.Domains, want)
+		}
+	}
+	if c.Domain != c.Domains[0] {
+		t.Fatalf("primary domain %q is not the first zone %q", c.Domain, c.Domains[0])
+	}
+
+	bad := fixtureConfig()
+	bad.Nameserver = "ns.second.example.invalid"
+	bad.Domains = []string{"first.example.invalid", "second.example.invalid"}
+	if err := bad.Validate(); err == nil {
+		t.Fatal("nameserver inside one of the zones must be rejected")
+	}
+
+	tooMany := fixtureConfig()
+	for i := 0; i < 9; i++ {
+		tooMany.Domains = append(tooMany.Domains, "z"+string(rune('a'+i))+".example.invalid")
+	}
+	if err := tooMany.Validate(); err == nil {
+		t.Fatal("more than 8 domains must be rejected")
 	}
 }

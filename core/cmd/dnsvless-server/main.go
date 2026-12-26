@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const version = "0.3.0"
+const version = "0.3.1"
 
 func main() { os.Exit(run()) }
 func run() int {
@@ -27,6 +27,7 @@ func run() int {
 	qtype := flag.String("qtype", "SPF", "profile QTYPE")
 	account := flag.String("account", "", "named account UUID for private profile output")
 	resolver := flag.String("resolver", "", "profile recursive resolver; default: listen IPv4:53")
+	profileDomain := flag.String("domain", "", "profile tunnel domain; default: primary zone")
 	showVersion := flag.Bool("version", false, "print version")
 	flag.Parse()
 	if *showVersion {
@@ -84,6 +85,31 @@ func run() int {
 			fmt.Fprintln(os.Stderr, "Invalid resolver port")
 			return 2
 		}
+		tunnelDomain, nameserver := cfg.Domain, cfg.Nameserver
+		if want := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(*profileDomain)), "."); want != "" {
+			served := false
+			for _, d := range cfg.Domains {
+				if strings.TrimSuffix(strings.ToLower(d), ".") == want {
+					tunnelDomain, served = d, true
+					break
+				}
+			}
+			if !served {
+				fmt.Fprintln(os.Stderr, "Domain bukan salah satu zona server:", want)
+				return 2
+			}
+			// The installer names the nameserver dns.<parent of tunnel zone>.
+			// Mirror that for extra zones so the profile carries a host that
+			// actually exists in the new zone; any other layout is left alone.
+			if i := strings.Index(cfg.Domain, "."); i > 0 {
+				if parent := strings.TrimSuffix(cfg.Domain[i+1:], "."); strings.HasSuffix(strings.ToLower(cfg.Nameserver), "."+strings.ToLower(parent)) {
+					base := cfg.Nameserver[:len(cfg.Nameserver)-len(parent)] + tunnelDomain
+					if j := strings.Index(tunnelDomain, "."); j > 0 {
+						nameserver = base[:len(cfg.Nameserver)-len(parent)] + tunnelDomain[j+1:]
+					}
+				}
+			}
+		}
 		accountUUID := cfg.UUID
 		if strings.TrimSpace(*account) != "" {
 			found := false
@@ -103,8 +129,8 @@ func run() int {
 				return 2
 			}
 		}
-		u := url.URL{Scheme: "dnstt", User: url.User(accountUUID), Host: net.JoinHostPort(cfg.Nameserver, "53"), Fragment: "DNS-VLESS-Own-Server"}
-		values := url.Values{"protocol": {"vless"}, "domain": {cfg.Domain}, "dns": {resolverText}, "qtype": {kind}, "transport": {"udp"}, "utls": {"none"}}
+		u := url.URL{Scheme: "dnstt", User: url.User(accountUUID), Host: net.JoinHostPort(nameserver, "53"), Fragment: "DNS-VLESS-Own-Server"}
+		values := url.Values{"protocol": {"vless"}, "domain": {tunnelDomain}, "dns": {resolverText}, "qtype": {kind}, "transport": {"udp"}, "utls": {"none"}}
 		u.RawQuery = values.Encode()
 		fmt.Println(u.String())
 		return 0

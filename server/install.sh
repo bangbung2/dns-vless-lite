@@ -1,7 +1,7 @@
 #!/bin/bash
 # Ubuntu/Debian installer. Downloads pinned prebuilt artifacts, not APK binaries.
 set -euo pipefail
-RELEASE_TAG=server-v0.3.0
+RELEASE_TAG=server-v0.3.1
 REPO=bangbung2/dns-vless-lite
 BASE="https://github.com/$REPO/releases/download/$RELEASE_TAG"
 CONFIG=/etc/dns-vless-server/config.json
@@ -38,7 +38,7 @@ for file in dns-vless-panel.py dns-vless-panel.service;do
  curl --proto '=https' --tlsv1.2 -fL --retry 1 "$BASE/$file" -o "$TMP/$file" 2>/dev/null || rm -f "$TMP/$file"
 done
 chmod 700 "$TMP/$ARTIFACT"
-[[ $("$TMP/$ARTIFACT" -version) == 'DNS VLESS Server 0.3.0' ]] || fail 'Versi binary tidak sesuai (harapkan 0.3.0).'
+[[ $("$TMP/$ARTIFACT" -version) == 'DNS VLESS Server 0.3.1' ]] || fail 'Versi binary tidak sesuai (harapkan 0.3.1).'
 if [[ -e "$BIN" ]] && [[ $("$BIN" -version 2>/dev/null || true) != DNS\ VLESS\ Server* ]];then fail 'Path binary sudah dipakai program lain.';fi
 if id dns-vless >/dev/null 2>&1;then
  [[ -f "$CONFIG" && -f "$UNIT" ]] || fail 'User dns-vless sudah ada tetapi bukan instalasi yang dikenali.'

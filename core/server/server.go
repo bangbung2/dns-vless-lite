@@ -23,6 +23,7 @@ type dnsJob struct {
 type Server struct {
 	cfg                                 Config
 	zone, nameserver                    dns.Name
+	zones                               []dns.Name
 	udp                                 *net.UDPConn
 	udpAlt                              *net.UDPConn
 	tcp                                 net.Listener
@@ -98,11 +99,38 @@ func New(c Config) (*Server, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	zone, _ := dns.ParseName(c.Domain)
 	ns, _ := dns.ParseName(c.Nameserver)
-	s := &Server{cfg: c, zone: zone, nameserver: ns, udp: udp, udpAlt: udpAlt, tcp: tcp, tcpAlt: tcpAlt, self: addr.IP, hub: hub, listener: listener, ctx: ctx, cancel: cancel, jobs: make(chan dnsJob, 16384), sessionSlots: make(chan struct{}, c.MaxSessions), streamSlots: make(chan struct{}, c.MaxStreams), tcpSlots: make(chan struct{}, 8), sessions: make(map[*smux.Session]bool), connections: make(map[net.Conn]bool)}
+	zones := make([]dns.Name, 0, len(c.Domains))
+	for _, d := range c.Domains {
+		if z, e := dns.ParseName(d); e == nil {
+			zones = append(zones, z)
+		}
+	}
+	if len(zones) == 0 {
+		zones = append(zones, zone)
+	}
+	s := &Server{cfg: c, zone: zone, zones: zones, nameserver: ns, udp: udp, udpAlt: udpAlt, tcp: tcp, tcpAlt: tcpAlt, self: addr.IP, hub: hub, listener: listener, ctx: ctx, cancel: cancel, jobs: make(chan dnsJob, 16384), sessionSlots: make(chan struct{}, c.MaxSessions), streamSlots: make(chan struct{}, c.MaxStreams), tcpSlots: make(chan struct{}, 8), sessions: make(map[*smux.Session]bool), connections: make(map[net.Conn]bool)}
 	s.dial = s.dialPublic
 	return s, nil
 }
 func (s *Server) Addr() string { return s.udp.LocalAddr().String() }
+
+// matchZone returns the served zone that n belongs to, preferring the longest
+// match so that a zone nested under another still works.
+func (s *Server) matchZone(n dns.Name) (dns.Name, bool) {
+	var best dns.Name
+	for _, z := range s.zones {
+		if _, ok := n.TrimSuffix(z); !ok {
+			continue
+		}
+		if len(z) > len(best) {
+			best = z
+		}
+	}
+	if best == nil {
+		return nil, false
+	}
+	return best, true
+}
 func (s *Server) AltAddr() string {
 	if s.udpAlt != nil {
 		return s.udpAlt.LocalAddr().String()
@@ -289,13 +317,13 @@ func (s *Server) acceptKCP() {
 			<-s.sessionSlots
 			continue
 		}
-	cfg := smux.DefaultConfig()
-	cfg.Version = 2
-	cfg.KeepAliveInterval = 10 * time.Second
-	cfg.KeepAliveTimeout = 90 * time.Second
-	cfg.MaxReceiveBuffer = 8 * 1024 * 1024
-	cfg.MaxStreamBuffer = 1024 * 1024
-	session, e := smux.Server(conn, cfg)
+		cfg := smux.DefaultConfig()
+		cfg.Version = 2
+		cfg.KeepAliveInterval = 10 * time.Second
+		cfg.KeepAliveTimeout = 90 * time.Second
+		cfg.MaxReceiveBuffer = 8 * 1024 * 1024
+		cfg.MaxStreamBuffer = 1024 * 1024
+		session, e := smux.Server(conn, cfg)
 		if e != nil {
 			conn.Close()
 			<-s.sessionSlots

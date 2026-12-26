@@ -9,8 +9,11 @@ case "${1:-status}" in
  log) journalctl -u "$SERVICE" -n 60 --no-pager ;;
  restart) "$BIN" -config "$CONFIG" -check; systemctl restart "$SERVICE"; sleep 1; systemctl is-active "$SERVICE" ;;
  profile)
-  QTYPE=${2:-SPF}; ACCOUNT=${3:-}
-  if [[ -n "$ACCOUNT" ]]; then "$BIN" -config "$CONFIG" -profile -qtype "$QTYPE" -account "$ACCOUNT"; else "$BIN" -config "$CONFIG" -profile -qtype "$QTYPE"; fi
+  QTYPE=${2:-SPF}; ACCOUNT=${3:-}; ZONE=${4:-}
+  ARGS=(-config "$CONFIG" -profile -qtype "$QTYPE")
+  [[ -n "$ACCOUNT" ]] && ARGS+=(-account "$ACCOUNT")
+  [[ -n "$ZONE" ]] && ARGS+=(-domain "$ZONE")
+  "$BIN" "${ARGS[@]}"
   ;;
  tune)
   MODE=${2:-};case "$MODE" in balanced|fast) ;; *) echo 'Pakai: dns-vlessctl tune balanced|fast';exit 2;;esac
@@ -51,5 +54,5 @@ PY
   echo "Password admin panel baru: $NEW"
   echo "Simpan segera; tidak bisa dibaca ulang dari hash."
   ;;
- *) echo 'Pakai: dns-vlessctl status|log|restart|profile [SPF|URI|CAA|DNSKEY|NULL|TXT] [nama-akun]|tune balanced|fast|panel|panel-passwd';exit 2;;
+ *) echo 'Pakai: dns-vlessctl status|log|restart|profile [QTYPE] [nama-akun] [domain]|tune balanced|fast|panel|panel-passwd';exit 2;;
 esac

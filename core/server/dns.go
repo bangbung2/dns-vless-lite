@@ -26,13 +26,13 @@ func wireName(n dns.Name) []byte {
 	}
 	return append(b, 0)
 }
-func (s *Server) soa() dns.RR {
-	n, _ := dns.ParseName("hostmaster." + s.cfg.Domain)
+func (s *Server) soa(zone dns.Name) dns.RR {
+	n, _ := dns.ParseName("hostmaster." + zone.String())
 	b := append(wireName(s.nameserver), wireName(n)...)
 	for _, v := range []uint32{1, 3600, 600, 86400, 0} {
 		b = binary.BigEndian.AppendUint32(b, v)
 	}
-	return dns.RR{Name: s.zone, Type: 6, Class: 1, TTL: 0, Data: b}
+	return dns.RR{Name: zone, Type: 6, Class: 1, TTL: 0, Data: b}
 }
 func upstream(q dns.Name, zone dns.Name) (turbotunnel.ClientID, [][]byte, bool) {
 	var id turbotunnel.ClientID
@@ -116,7 +116,7 @@ func (s *Server) response(query []byte, tcp bool) []byte {
 		return finish()
 	}
 	q := m.Question[0]
-	_, inside := q.Name.TrimSuffix(s.zone)
+	zone, inside := s.matchZone(q.Name)
 	if !inside {
 		r.Flags |= 5
 		return finish()
@@ -150,13 +150,13 @@ func (s *Server) response(query []byte, tcp bool) []byte {
 	if opt {
 		r.Additional = []dns.RR{{Type: 41, Class: uint16(s.cfg.MaxUDP)}}
 	}
-	if bytes.EqualFold(bytes.Join(q.Name, []byte{'.'}), bytes.Join(s.zone, []byte{'.'})) {
+	if bytes.EqualFold(bytes.Join(q.Name, []byte{'.'}), bytes.Join(zone, []byte{'.'})) {
 		if q.Type == 2 {
-			r.Answer = []dns.RR{{Name: s.zone, Type: 2, Class: 1, TTL: 60, Data: wireName(s.nameserver)}}
+			r.Answer = []dns.RR{{Name: zone, Type: 2, Class: 1, TTL: 60, Data: wireName(s.nameserver)}}
 		} else if q.Type == 6 {
-			r.Answer = []dns.RR{s.soa()}
+			r.Answer = []dns.RR{s.soa(zone)}
 		} else {
-			r.Authority = []dns.RR{s.soa()}
+			r.Authority = []dns.RR{s.soa(zone)}
 		}
 		return finish()
 	}
@@ -164,14 +164,14 @@ func (s *Server) response(query []byte, tcp bool) []byte {
 	if !supported(effType) {
 		effType = fallbackType()
 	}
-	id, packets, ok := upstream(q.Name, s.zone)
+	id, packets, ok := upstream(q.Name, zone)
 	if !ok {
 		r.Flags |= 3
 		return finish()
 	}
 	p := s.hub.get(id, len(packets) > 0)
 	if p == nil {
-		r.Answer = []dns.RR{{Name: q.Name, Type: effType, Class: 1, Data: dns.EncodeCarrier(effType, nil, s.zone)}}
+		r.Answer = []dns.RR{{Name: q.Name, Type: effType, Class: 1, Data: dns.EncodeCarrier(effType, nil, zone)}}
 		return finish()
 	}
 	for _, packet := range packets {
@@ -193,7 +193,7 @@ func (s *Server) response(query []byte, tcp bool) []byte {
 			case packet = <-p.outgoing:
 			default:
 				if len(payload) > 0 {
-					r.Answer[0].Data = dns.EncodeCarrier(effType, payload, s.zone)
+					r.Answer[0].Data = dns.EncodeCarrier(effType, payload, zone)
 					return finish()
 				}
 				timer := time.NewTimer(200 * time.Microsecond)
@@ -210,7 +210,7 @@ func (s *Server) response(query []byte, tcp bool) []byte {
 		}
 		candidate := append(payload, byte(len(packet)>>8), byte(len(packet)))
 		candidate = append(candidate, packet...)
-		data := dns.EncodeCarrier(effType, candidate, s.zone)
+		data := dns.EncodeCarrier(effType, candidate, zone)
 		if data == nil {
 			// Payload no longer fits the requested carrier (name-class types
 			// have a much smaller ceiling than TXT). Send what already fits.
@@ -231,6 +231,6 @@ func (s *Server) response(query []byte, tcp bool) []byte {
 		}
 		payload = candidate
 	}
-	r.Answer[0].Data = dns.EncodeCarrier(effType, payload, s.zone)
+	r.Answer[0].Data = dns.EncodeCarrier(effType, payload, zone)
 	return finish()
 }

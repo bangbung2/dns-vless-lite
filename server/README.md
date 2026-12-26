@@ -1,4 +1,4 @@
-# DNS VLESS Server — 0.3.0
+# DNS VLESS Server — 0.3.1
 
 Server mandiri yang cocok dengan DNS VLESS Lite APK, **Mode 2**. Native Go, tanpa Xray/DeemXray binary dan tanpa database; panel web opsional memakai file config JSON yang sama. Ubuntu 24.04 pada VPS 1 CPU/1 GB adalah target awal.
 
@@ -12,7 +12,7 @@ Server mandiri yang cocok dengan DNS VLESS Lite APK, **Mode 2**. Native Go, tanp
 ## Instalasi di VPS
 
 ```
-curl -fL https://raw.githubusercontent.com/bangbung2/dns-vless-lite/server-v0.3.0/server/install.sh -o install-dns-vless.sh && bash install-dns-vless.sh
+curl -fL https://raw.githubusercontent.com/bangbung2/dns-vless-lite/server-v0.3.1/server/install.sh -o install-dns-vless.sh && bash install-dns-vless.sh
 ```
 
 Installer mengunduh binary siap pakai dan memeriksa SHA256; tidak mengompilasi Go di VPS 1 GB. Digest disajikan pada kanal HTTPS yang sama, bukan tanda tangan independen. Domain/IP dibaca interaktif; UUID baru dibuat pada VPS. Konfigurasi dan akun lama dipertahankan saat installer diulang.
@@ -117,6 +117,16 @@ sesuai type jawaban. Jadi server dan klien saling menyesuaikan qtype secara
 otomatis.
 
 ## Catatan versi
+
+### 0.3.1
+
+- Satu proses dapat melayani beberapa zona tunnel sekaligus lewat `domains`
+  (maksimum 8). `domain` tetap menjadi zona utama, sehingga konfigurasi lama
+  tidak berubah perilakunya.
+- Pencocokan zona memakai longest-match, dan setiap zona menjawab NS/SOA apex
+  dengan namanya sendiri. Nama di luar semua zona dijawab REFUSED.
+- Installer tetap mempertahankan seluruh isi `config.json` saat update, jadi
+  daftar `domains` tidak hilang.
 
 ### 0.3.0
 
